@@ -10,6 +10,7 @@
   import CopyBlock from './CopyBlock.svelte';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
+  import Qr from './Qr.svelte';
 
   let tokens = $state(null);
   let name = $state('');
@@ -44,11 +45,39 @@
     } catch (err) { toasts.error(err.message); }
   }
 
+  // Pair a device: a read-only token named after the phone or Mac, handed over
+  // as a QR code the OxiLytics app scans (or a link it opens). The server address
+  // is the origin this page was loaded from, so it is the one that works here.
+  let pairOpen = $state(false);
+  let deviceName = $state('');
+  let pairing = $state(false);
+  let paired = $state(null);
+  const pairLink = $derived(paired
+    ? 'oxilytics://pair?server=' + encodeURIComponent(location.origin) + '&token=' + encodeURIComponent(paired.token)
+    : '');
+
+  function openPair() { deviceName = ''; paired = null; pairOpen = true; }
+  function closePair() { pairOpen = false; paired = null; }
+
+  async function pair(e) {
+    e.preventDefault();
+    if (!deviceName.trim()) return;
+    pairing = true;
+    try {
+      paired = await api.post('/me/tokens', { name: deviceName.trim(), can_run_sync: false });
+      await load();
+    } catch (err) { toasts.error(err.message); }
+    finally { pairing = false; }
+  }
+
   const active = $derived((tokens || []).filter((t) => !t.revoked_at));
 </script>
 
 <section class="card">
-  <h2 class="mb-1 font-medium">API tokens</h2>
+  <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="font-medium">API tokens</h2>
+    <button class="btn-secondary" onclick={openPair}><Icon name="phone" />Pair a device</button>
+  </div>
   <p class="mb-3 text-sm text-zinc-500">
     For scripts and integrations that need to read your analytics. Tokens are
     <strong>read-only</strong> unless you grant a capability below — they cannot
@@ -125,6 +154,28 @@
       <CopyBlock text={'curl -X POST -H "Authorization: *** ' + fresh.token + '" -H "Content-Type: application/json" -d \'{"store":"appstore","mode":"delta"}\' ' + location.origin + '/api/sync/runs'} lang="bash" />
     {/if}
     <div class="mt-4 text-right"><button class="btn-primary" onclick={() => (fresh = null)}>Done</button></div>
+  {/if}
+</Modal>
+
+<Modal open={pairOpen} title="Pair a device" onclose={closePair}>
+  {#if !paired}
+    <p class="mb-3 text-sm">
+      Connect the OxiLytics app on your phone or Mac. It gets its own
+      <strong>read-only</strong> token that you can revoke here at any time.
+    </p>
+    <form onsubmit={pair}>
+      <input class="input w-full" placeholder="Device name, e.g. Alex's iPhone" bind:value={deviceName} maxlength="100" />
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" class="btn-secondary" onclick={closePair}>Cancel</button>
+        <button class="btn-primary" disabled={pairing || !deviceName.trim()}>{pairing ? 'Creating…' : 'Show QR code'}</button>
+      </div>
+    </form>
+  {:else}
+    <p class="mb-3 text-sm">In the app choose <strong>Scan QR code</strong> and point the camera here. This code is shown only once.</p>
+    <div class="flex justify-center"><Qr text={pairLink} size={232} /></div>
+    <p class="mt-4 text-xs text-zinc-500">On the same device, or without a camera: copy this link and paste it in the app.</p>
+    <CopyBlock text={pairLink} />
+    <div class="mt-4 text-right"><button class="btn-primary" onclick={closePair}>Done</button></div>
   {/if}
 </Modal>
 
