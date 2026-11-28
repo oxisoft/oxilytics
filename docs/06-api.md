@@ -69,6 +69,46 @@ Failure modes: `401 invalid_token` (unknown, revoked, or owner disabled),
 `403 session_required` (token used on a session-only endpoint),
 `422` on creation when requesting a capability the owner does not have.
 
+### Pair a device (QR code)
+
+**My profile → API tokens → Pair a device** creates an ordinary read-only token named
+after the device and shows it once as a QR code plus copyable text:
+
+```
+oxilytics://pair?server=<OXI_BASE_URL>&token=<token>
+```
+
+The [OxiLytics app](https://github.com/oxisoft/oxilytics-app) scans the code (or opens the
+link, or takes it pasted on desktop), stores the token in the platform secure storage (Keychain, Keystore) and calls
+only the `GET` endpoints below. Revoking the token in the same list unpairs the device.
+Pairing needs server v1.0.17 or newer; the app reads `/api/version` first and says so when
+the server is older.
+
+## App contract (endpoints the OxiLytics app reads)
+
+The app sends `Authorization: Bearer <token>` and parses exactly these fields. They are
+pinned by `internal/httpapi/app_contract_test.go`: renaming or retyping one breaks every
+installed app, so add a new field beside the old one instead. `?` marks a field that may be
+`null`; times are RFC 3339; `Q` is `from=YYYY-MM-DD&to=YYYY-MM-DD`.
+
+Totals object (`totals`, `prev`, every `by_platform.<platform>`): `downloads`,
+`redownloads`, `updates`, `uninstalls`, `crashes`, `anrs` (numbers).
+
+| Endpoint | Fields the app reads |
+|----------|----------------------|
+| `GET /api/version` | `version` |
+| `GET /api/me` | `name`, `email` |
+| `GET /api/metrics/summary?Q` | `from`, `to`, `totals`, `prev`, `by_platform`, `reviews{count, avg?, histogram, by_platform.<platform>{count, avg?}}` |
+| `GET /api/metrics/series?Q&metric=downloads&group=platform&bucket=day` | `buckets[]`, `series[]{key, label, values[]}` (one value per bucket) |
+| `GET /api/metrics/countries?Q&limit=6` | `rows[]{country, value}`, `total` |
+| `GET /api/products?Q` | list of `{product{id, name, slug, icon_url?}, apps[]{id, store, name, platform, icon_url?, rating_avg?, rating_count?}, totals, prev, by_platform, last_review_at?}` |
+| `GET /api/reviews?Q&per_page=50` | `rows[]{id, rating, title?, body?, author?, country?, app_version?, created_at, app_name, platform, store, developer_reply?}` |
+| `GET /api/sync/status` | `next_scheduled?`, `stores.<store>{configured, last?, running?}` with run objects |
+| `GET /api/sync/runs?page=1` | `rows[]` of run objects |
+
+Run object: `id`, `store`, `status`, `started_at?`, `finished_at?`, `apps_done`,
+`apps_total`, `rows_metrics`, `rows_reviews`, `error?`.
+
 ## Users (admin)
 | GET | `/users` | list |
 | POST | `/users` | `{email,name,role,password}` |
