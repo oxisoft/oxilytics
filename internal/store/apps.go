@@ -152,11 +152,15 @@ func (d *DB) IgnoreApp(ctx context.Context, id, by int64, reason *string) error 
 	if by > 0 {
 		byArg = by
 	}
+	pid := d.productOf(ctx, id)
 	res, err := d.w.ExecContext(ctx, `UPDATE apps SET product_id=NULL, suggested_product_id=NULL, ignored_at=?, ignored_by=?, ignored_reason=? WHERE id=? AND ignored_at IS NULL`, fmtTime(now()), byArg, reason, id)
 	if err != nil {
 		return err
 	}
-	return affected(res)
+	if err := affected(res); err != nil {
+		return err
+	}
+	return d.deleteIfEmpty(ctx, pid, 0)
 }
 
 func (d *DB) RestoreApp(ctx context.Context, id int64) error {
@@ -177,6 +181,7 @@ func (d *DB) UpdateAppIgnoreReason(ctx context.Context, id int64, reason *string
 
 // LinkApp attaches an app to a product (one per platform).
 func (d *DB) LinkApp(ctx context.Context, appID, productID int64) error {
+	pid := d.productOf(ctx, appID)
 	res, err := d.w.ExecContext(ctx, `UPDATE apps SET product_id=?, suggested_product_id=NULL WHERE id=? AND ignored_at IS NULL`, productID, appID)
 	if err != nil {
 		if isUnique(err) {
@@ -184,15 +189,43 @@ func (d *DB) LinkApp(ctx context.Context, appID, productID int64) error {
 		}
 		return err
 	}
-	return affected(res)
+	if err := affected(res); err != nil {
+		return err
+	}
+	return d.deleteIfEmpty(ctx, pid, productID) // moved away from another product
 }
 
+// UnlinkApp detaches an app from its product. A product left with no apps is
+// deleted (also after Link moves its last app away and after Ignore): a product
+// is the sum of its store listings, and an empty one only cluttered the
+// products page with zeros (Alex 2026-12-01). Metrics belong to apps, so
+// nothing is lost.
 func (d *DB) UnlinkApp(ctx context.Context, appID int64) error {
+	pid := d.productOf(ctx, appID)
 	res, err := d.w.ExecContext(ctx, `UPDATE apps SET product_id=NULL WHERE id=?`, appID)
 	if err != nil {
 		return err
 	}
-	return affected(res)
+	if err := affected(res); err != nil {
+		return err
+	}
+	return d.deleteIfEmpty(ctx, pid, 0)
+}
+
+func (d *DB) productOf(ctx context.Context, appID int64) int64 {
+	var pid sql.NullInt64
+	_ = d.r.QueryRowContext(ctx, `SELECT product_id FROM apps WHERE id=?`, appID).Scan(&pid)
+	return pid.Int64
+}
+
+// deleteIfEmpty removes product pid when no app points at it (keep: a product
+// that must survive, e.g. the link target).
+func (d *DB) deleteIfEmpty(ctx context.Context, pid, keep int64) error {
+	if pid == 0 || pid == keep {
+		return nil
+	}
+	_, err := d.w.ExecContext(ctx, `DELETE FROM products WHERE id=? AND NOT EXISTS (SELECT 1 FROM apps WHERE product_id=?)`, pid, pid)
+	return err
 }
 
 func (d *DB) SetAppSuggestion(ctx context.Context, appID int64, productID *int64) error {

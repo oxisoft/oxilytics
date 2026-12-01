@@ -253,3 +253,49 @@ func TestSyncRuns(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// A product whose last app is unlinked, ignored or moved away disappears
+// (Alex 2026-12-01); a product that still has an app stays.
+func TestEmptyProductIsRemoved(t *testing.T) {
+	d := testDB(t)
+	ctx := context.Background()
+	ios := seedApp(t, d, models.StoreAppStore, "301", "A", models.PlatformIOS)
+	and := seedApp(t, d, models.StoreGooglePlay, "io.x.a", "A", models.PlatformAndroid)
+	other := seedApp(t, d, models.StoreAppStore, "302", "B", models.PlatformIOS)
+	mk := func(name string) *models.Product {
+		p := &models.Product{Name: name}
+		if err := d.CreateProduct(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	gone := func(p *models.Product) bool {
+		_, err := d.GetProduct(ctx, p.ID)
+		return err != nil
+	}
+
+	p := mk("A")
+	_ = d.LinkApp(ctx, ios.ID, p.ID)
+	_ = d.LinkApp(ctx, and.ID, p.ID)
+	if err := d.UnlinkApp(ctx, ios.ID); err != nil || gone(p) {
+		t.Fatalf("product with one app left must stay: %v", err)
+	}
+	if err := d.UnlinkApp(ctx, and.ID); err != nil || !gone(p) {
+		t.Fatalf("product without apps must be removed: %v", err)
+	}
+
+	q := mk("B")
+	_ = d.LinkApp(ctx, other.ID, q.ID)
+	if err := d.IgnoreApp(ctx, other.ID, 0, nil); err != nil || !gone(q) {
+		t.Fatalf("ignoring the last app must remove the product: %v", err)
+	}
+
+	r1, r2 := mk("R1"), mk("R2")
+	_ = d.LinkApp(ctx, ios.ID, r1.ID)
+	if err := d.LinkApp(ctx, ios.ID, r1.ID); err != nil || gone(r1) {
+		t.Fatalf("relinking to the same product must keep it: %v", err)
+	}
+	if err := d.LinkApp(ctx, ios.ID, r2.ID); err != nil || !gone(r1) || gone(r2) {
+		t.Fatalf("moving the last app away must remove the old product only: %v", err)
+	}
+}

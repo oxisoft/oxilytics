@@ -100,6 +100,34 @@ export function metricCoverage(metric, setup) {
 // so the product list and dashboard showed a grey placeholder while the detail
 // page, which already applied this fallback inline, showed the real icon. Same
 // product, different icon depending on the screen. Keep the rule in one place.
+// Stores publish a day's numbers with a delay, so the newest buckets of a
+// series often read 0 only because the data is still pending (Alex
+// 2026-12-01). Drop zero buckets at the very END only, where the sum over all
+// series is 0; zeros in the middle are real and stay. `cut` lets another series
+// (crashes) end on the same bucket as downloads.
+export function lastDataIndex(s) {
+  if (!s?.buckets?.length) return -1;
+  for (let i = s.buckets.length - 1; i >= 0; i--) {
+    if ((s.series || []).some((x) => (x.values?.[i] || 0) > 0)) return i;
+  }
+  return -1;
+}
+export function trimPending(s, cut = lastDataIndex(s)) {
+  if (!s?.buckets || cut < 0 || cut >= s.buckets.length - 1) return s;
+  return { ...s, buckets: s.buckets.slice(0, cut + 1), series: s.series.map((x) => ({ ...x, values: x.values.slice(0, cut + 1) })) };
+}
+
+// Full country name from an ISO 3166 alpha-2 code via the browser's own data
+// (Intl, no lookup table, nothing fetched). Falls back to the code.
+let regionNames;
+export function countryName(code) {
+  if (!code || code.length !== 2) return code || '';
+  try {
+    regionNames ??= new Intl.DisplayNames(['en'], { type: 'region' });
+    return regionNames.of(code.toUpperCase()) || code;
+  } catch { return code; }
+}
+
 export function productIcon(row) {
   if (!row) return null;
   const p = row.product || row;

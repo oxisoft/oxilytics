@@ -5,7 +5,7 @@
   import { filter } from '../lib/filter.svelte.js';
   import { session } from '../lib/session.svelte.js';
   import { toasts } from '../lib/toast.svelte.js';
-  import { fmtNum, fmtCompact, fmtRating, PLATFORM_LABEL, STORE_LABEL, productIcon } from '../lib/format.js';
+  import { fmtNum, fmtCompact, trimPending, lastDataIndex, countryName, fmtRating, PLATFORM_LABEL, STORE_LABEL, productIcon } from '../lib/format.js';
   import FilterBar from '../lib/components/FilterBar.svelte';
   import KpiCard from '../lib/components/KpiCard.svelte';
   import ChartView from '../lib/components/ChartView.svelte';
@@ -33,6 +33,10 @@
 
   const storeURL = (a) => a.store === 'appstore' ? `https://apps.apple.com/app/id${a.store_app_id}` : `https://play.google.com/store/apps/details?id=${a.store_app_id}`;
 
+  // Published listings only: an App Store app is public once Apple's lookup
+  // found it (that is where its icon comes from); unreleased records have none.
+  const storeLinks = $derived((product?.apps || []).filter((a) => a.store === 'googleplay' || a.icon_url));
+
   async function loadProduct() {
     error = '';
     try {
@@ -56,7 +60,7 @@
         api.get('/metrics/countries' + qs({ ...p, by_platform: 1 })),
         api.get('/metrics/days' + qs(p)),
       ]);
-      summary = s; series = { downloads: dl, crashes: cr, updates: up, uninstalls: un }; countries = co; days = dy;
+      summary = s; const cut = lastDataIndex(dl); series = { downloads: trimPending(dl, cut), crashes: trimPending(cr, cut), updates: trimPending(up, cut), uninstalls: trimPending(un, cut) }; countries = co; days = dy;
     } catch (e) { error = e.message; }
   }
 
@@ -83,6 +87,8 @@
   async function unlink(a) {
     if (!confirm(`Unlink ${a.name} (${PLATFORM_LABEL[a.platform]}) from ${product.name}?`)) return;
     await api.del('/products/' + product.id + '/apps/' + a.id);
+    // The server deletes a product whose last app was unlinked.
+    if (product.apps.length <= 1) { toasts.success('Unlinked; the product had no apps left and was removed'); push('/products'); return; }
     toasts.success('Unlinked'); loadProduct();
   }
   const exportURL = $derived('/api/metrics/export.csv' + qs({ ...filter.params, product_id: product?.id }));
@@ -98,6 +104,7 @@
     <div class="min-w-0 flex-1">
       <h1 class="text-xl font-semibold">{product.name}{#if product.archived}<span class="badge ml-2 bg-zinc-100 dark:bg-zinc-800">archived</span>{/if}</h1>
       {#if product.description}<p class="text-sm text-zinc-500">{product.description}</p>{/if}
+      {#if storeLinks.length}<div class="mt-2 flex flex-wrap gap-2">{#each storeLinks as a}<a class="btn-secondary" href={storeURL(a)} target="_blank" rel="noreferrer" title={a.name}><PlatformGlyph platform={a.platform} />{STORE_LABEL[a.store] || a.store}{#if a.store === 'appstore'} · {PLATFORM_LABEL[a.platform]}{/if}<Icon name="external" class="h-3.5 w-3.5" /></a>{/each}</div>{/if}
       <div class="mt-1 flex flex-wrap gap-2">
         {#each ['ios', 'android', 'windows'] as plat}
           {@const a = product.apps.find((x) => x.platform === plat || (plat === 'ios' && x.platform === 'macos'))}
@@ -157,9 +164,9 @@
     </div>
   {:else if tab === 'countries'}
     <div class="grid gap-4 lg:grid-cols-2">
-      <div class="card"><h2 class="mb-2 font-medium">Top 15 countries by downloads</h2><ChartView type="bar" stacked labels={countryTable.slice(0, 15).map((c) => c.country)} series={platformsPresent.map((p) => ({ key: p, label: PLATFORM_LABEL[p], values: countryTable.slice(0, 15).map((c) => c[p] || 0) }))} height={360} /></div>
+      <div class="card"><h2 class="mb-2 font-medium">Top 15 countries by downloads</h2><ChartView type="bar" stacked labels={countryTable.slice(0, 15).map((c) => countryName(c.country))} series={platformsPresent.map((p) => ({ key: p, label: PLATFORM_LABEL[p], values: countryTable.slice(0, 15).map((c) => c[p] || 0) }))} height={360} /></div>
       <div class="card max-h-[420px] overflow-auto p-0"><table class="table"><thead class="sticky top-0 bg-white dark:bg-zinc-900"><tr><th>Country</th>{#each platformsPresent as p}<th class="text-right">{PLATFORM_LABEL[p]}</th>{/each}<th class="text-right">Total</th></tr></thead>
-        <tbody>{#each countryTable as c}<tr><td class="font-mono text-xs">{c.country}</td>{#each platformsPresent as p}<td class="text-right tabular-nums">{fmtNum(c[p] || 0)}</td>{/each}<td class="text-right font-medium tabular-nums">{fmtNum(c.total)}</td></tr>{:else}<tr><td colspan="9" class="py-6 text-center text-zinc-400">No per-country data</td></tr>{/each}</tbody></table></div>
+        <tbody>{#each countryTable as c}<tr><td><span class="font-medium">{countryName(c.country)}</span> <span class="font-mono text-xs text-zinc-400">{c.country}</span></td>{#each platformsPresent as p}<td class="text-right tabular-nums">{fmtNum(c[p] || 0)}</td>{/each}<td class="text-right font-medium tabular-nums">{fmtNum(c.total)}</td></tr>{:else}<tr><td colspan="9" class="py-6 text-center text-zinc-400">No per-country data</td></tr>{/each}</tbody></table></div>
     </div>
   {:else if tab === 'crashes'}
     <div class="space-y-4">

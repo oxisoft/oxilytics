@@ -3,7 +3,7 @@
   import { link } from 'svelte-spa-router';
   import { api, qs } from '../lib/api.js';
   import { filter } from '../lib/filter.svelte.js';
-  import { fmtNum, fmtCompact, fmtRating, fmtDate, fmtPct, PLATFORM_LABEL, productIcon } from '../lib/format.js';
+  import { fmtNum, fmtCompact, trimPending, lastDataIndex, fmtRating, fmtDate, fmtPct, PLATFORM_LABEL, productIcon } from '../lib/format.js';
   import FilterBar from '../lib/components/FilterBar.svelte';
   import KpiCard from '../lib/components/KpiCard.svelte';
   import ChartView from '../lib/components/ChartView.svelte';
@@ -58,7 +58,8 @@
     loading = true; error = '';
     const p = filter.params;
     try {
-      [summary, downloads, crashes, countries, products, reviews, sync] = await Promise.all([
+      let dlRaw, crRaw;
+      [summary, dlRaw, crRaw, countries, products, reviews, sync] = await Promise.all([
         api.get('/metrics/summary' + qs(p)),
         api.get('/metrics/series' + qs({ ...p, metric: 'downloads', group, bucket })),
         api.get('/metrics/series' + qs({ ...p, metric: 'crashes', group: 'platform', bucket })),
@@ -70,6 +71,9 @@
         api.get('/reviews' + qs({ ...p, per_page: 5 })),
         api.get('/sync/status'),
       ]);
+      const cut = lastDataIndex(dlRaw);
+      downloads = trimPending(dlRaw, cut);
+      crashes = trimPending(crRaw, cut);
     } catch (e) { error = e.message; }
     finally { loading = false; }
   }
@@ -220,7 +224,7 @@
               <tr>
                 <td><a href="/products/{p.product.slug}" use:link class="flex items-center gap-2 font-medium hover:underline">{#if productIcon(p)}<img src={productIcon(p)} alt="" class="h-6 w-6 rounded" />{/if}{p.product.name}</a></td>
                 <td class="whitespace-nowrap">{#each p.apps as a}<span class="mr-1"><PlatformGlyph platform={a.platform} /></span>{/each}</td>
-                <td class="text-right tabular-nums">{fmtNum(p.totals.downloads)}<div class="text-xs text-zinc-400">{#each Object.entries(p.by_platform) as [k, v]}<span class="mr-1">{PLATFORM_LABEL[k]?.[0] || k[0]} {fmtCompact(v.downloads)}</span>{/each}</div></td>
+                <td class="text-right tabular-nums">{fmtNum(p.totals.downloads)}<div class="text-xs text-zinc-400">{#each Object.entries(p.by_platform) as [k, v]}<span class="mr-2 inline-flex items-center gap-0.5"><PlatformGlyph platform={k} class="h-3 w-3" />{fmtCompact(v.downloads)}</span>{/each}</div></td>
                 <td class="text-right text-xs {deltaPct(p.totals.downloads, p.prev.downloads) > 0 ? 'text-emerald-600' : deltaPct(p.totals.downloads, p.prev.downloads) < 0 ? 'text-red-600' : 'text-zinc-400'}">{fmtPct(deltaPct(p.totals.downloads, p.prev.downloads))}</td>
                 <td class="text-right tabular-nums">{fmtNum(p.totals.crashes)}</td>
                 <td class="text-right">{#each p.apps as a}{#if a.rating_avg}<div class="text-xs"><PlatformGlyph platform={a.platform} class="inline h-3 w-3" /> {fmtRating(a.rating_avg)}</div>{/if}{/each}</td>
