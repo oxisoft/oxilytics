@@ -51,7 +51,9 @@
     if (!product) return;
     const p = { ...filter.params, product_id: product.id };
     try {
-      const [s, dl, cr, up, un, co, dy] = await Promise.all([
+      // The pending cut-off comes from ALL products: a quiet app with real
+      // zero days must not lose them; only days no store has reported yet go.
+      const [s, dl, cr, up, un, co, dy, all] = await Promise.all([
         api.get('/metrics/summary' + qs(p)),
         api.get('/metrics/series' + qs({ ...p, metric: 'downloads', group: 'platform' })),
         api.get('/metrics/series' + qs({ ...p, metric: 'crashes', group: 'platform' })),
@@ -59,8 +61,9 @@
         api.get('/metrics/series' + qs({ ...p, metric: 'uninstalls', group: 'platform' })),
         api.get('/metrics/countries' + qs({ ...p, by_platform: 1 })),
         api.get('/metrics/days' + qs(p)),
+        api.get('/metrics/series' + qs({ ...filter.params, product_id: undefined, metric: 'downloads' })),
       ]);
-      summary = s; const cut = lastDataIndex(dl); series = { downloads: trimPending(dl, cut), crashes: trimPending(cr, cut), updates: trimPending(up, cut), uninstalls: trimPending(un, cut) }; countries = co; days = dy;
+      summary = s; const cut = lastDataIndex(all); series = { downloads: trimPending(dl, cut), crashes: trimPending(cr, cut), updates: trimPending(up, cut), uninstalls: trimPending(un, cut) }; countries = co; days = dy;
     } catch (e) { error = e.message; }
   }
 
