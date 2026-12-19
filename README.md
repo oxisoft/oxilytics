@@ -12,6 +12,8 @@ Your download, crash, rating and review data from Apple and Google — pulled in
 Built and open-sourced by **[OxiSoft](https://oxisoft.io)** — a privacy-first
 software studio. Free for everyone, forever, under the MIT licence.
 
+**Website: [oxilytics.com](https://oxilytics.com/)**
+
 [Website](https://oxisoft.io) · [Our apps](https://oxisoft.io/apps/) · [Blog](https://oxisoft.io/blog/) · [Why we don't track users](https://oxisoft.io/blog/why-we-dont-track-users/) · [Contact](https://oxisoft.io/contact/)
 
 </div>
@@ -512,6 +514,16 @@ A single SQLite file you control (`/data/oxilytics.db` in the container).
 
 **Which countries / jurisdictions is data processed in?**
 Wherever you run it. That is the point.
+
+---
+
+## Related
+
+- **[fdroid-kit](https://oxisoft.github.io/fdroid-kit/)** ([source](https://github.com/oxisoft/fdroid-kit)):
+  for app publishers too. Run your own F-Droid repository for the apps you already ship on
+  Google Play. Self-hosted and MIT, like OxiLytics.
+- **[HeartGlitch](https://heartglitch.com/)**: cron job and uptime monitoring. Get an alert
+  when a scheduled job, such as a daily store sync, stops running.
 
 ---
 
