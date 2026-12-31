@@ -55,6 +55,10 @@ export function ago(s) {
 }
 
 export const PLATFORM_LABEL = { ios: 'iOS', macos: 'macOS', android: 'Android', windows: 'Windows' };
+// Platform colours shared by charts and tables (indigo/amber/emerald/pink differ in
+// lightness too, so they survive greyscale and red-green colour blindness).
+export const PLATFORM_COLOR = { ios: '#6366f1', macos: '#f59e0b', android: '#10b981', windows: '#ec4899' };
+
 export const STORE_LABEL = { appstore: 'App Store', googleplay: 'Google Play', msstore: 'Microsoft Store' };
 export const STORE_PLATFORMS = { appstore: ['ios', 'macos'], googleplay: ['android'] };
 

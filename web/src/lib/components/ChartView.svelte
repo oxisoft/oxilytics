@@ -1,5 +1,6 @@
 <script>
   import { onDestroy } from 'svelte';
+  import { PLATFORM_COLOR } from '../format.js';
   import { Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale, BarController, BarElement, DoughnutController, ArcElement, Tooltip, Legend, Filler } from 'chart.js';
 
   Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, BarController, BarElement, DoughnutController, ArcElement, Tooltip, Legend, Filler);
@@ -17,12 +18,7 @@
   // unreadable. Each platform now sits in its own hue family, and the pairs
   // stay distinct in greyscale and for red-green colour blindness because their
   // lightness differs too.
-  const platformColor = {
-    ios: '#6366f1',     // indigo
-    macos: '#f59e0b',   // amber
-    android: '#10b981', // emerald
-    windows: '#ec4899', // pink
-  };
+  const platformColor = PLATFORM_COLOR;
 
   function isDark() { return document.documentElement.classList.contains('dark'); }
 

@@ -3,7 +3,7 @@
   import { link } from 'svelte-spa-router';
   import { api, qs } from '../lib/api.js';
   import { filter } from '../lib/filter.svelte.js';
-  import { fmtNum, fmtCompact, trimPending, lastDataIndex, fmtRating, fmtDate, fmtPct, PLATFORM_LABEL, productIcon } from '../lib/format.js';
+  import { fmtCompact, trimPending, lastDataIndex, fmtRating, fmtDate, PLATFORM_LABEL, productIcon } from '../lib/format.js';
   import FilterBar from '../lib/components/FilterBar.svelte';
   import KpiCard from '../lib/components/KpiCard.svelte';
   import ChartView from '../lib/components/ChartView.svelte';
@@ -14,6 +14,7 @@
   import Banner from '../lib/components/Banner.svelte';
   import ProgressBar from '../lib/components/ProgressBar.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ProductsTable from '../lib/components/ProductsTable.svelte';
 
   let summary = $state(null);
   let downloads = $state(null);
@@ -87,7 +88,6 @@
   });
   const runningRuns = $derived(Object.values(sync?.stores || {}).filter((s) => s.running));
   const failedRuns = $derived(Object.values(sync?.stores || {}).filter((s) => s.configured && s.last?.status === 'failed'));
-  const deltaPct = (cur, prev) => (prev ? ((cur - prev) / prev) * 100 : null);
 </script>
 
 <FilterBar />
@@ -216,26 +216,7 @@
     </div>
 
     <div class="mb-4 grid gap-4 lg:grid-cols-3">
-      <div class="card overflow-x-auto p-0 lg:col-span-2">
-        <table class="table">
-          <thead><tr><th>Product</th><th>Platforms</th><th class="text-right">Downloads</th><th class="text-right">Δ</th><th class="text-right">Crashes</th><th class="text-right">Rating</th><th>Last review</th></tr></thead>
-          <tbody>
-            {#each products || [] as p (p.product.id)}
-              <tr>
-                <td><a href="/products/{p.product.slug}" use:link class="flex items-center gap-2 font-medium hover:underline">{#if productIcon(p)}<img src={productIcon(p)} alt="" class="h-6 w-6 rounded" />{/if}{p.product.name}</a></td>
-                <td class="whitespace-nowrap">{#each p.apps as a}<span class="mr-1"><PlatformGlyph platform={a.platform} /></span>{/each}</td>
-                <td class="text-right tabular-nums">{fmtNum(p.totals.downloads)}<div class="text-xs text-zinc-400">{#each Object.entries(p.by_platform) as [k, v]}<span class="mr-2 inline-flex items-center gap-0.5"><PlatformGlyph platform={k} class="h-3 w-3" />{fmtCompact(v.downloads)}</span>{/each}</div></td>
-                <td class="text-right text-xs {deltaPct(p.totals.downloads, p.prev.downloads) > 0 ? 'text-emerald-600' : deltaPct(p.totals.downloads, p.prev.downloads) < 0 ? 'text-red-600' : 'text-zinc-400'}">{fmtPct(deltaPct(p.totals.downloads, p.prev.downloads))}</td>
-                <td class="text-right tabular-nums">{fmtNum(p.totals.crashes)}</td>
-                <td class="text-right">{#each p.apps as a}{#if a.rating_avg}<div class="text-xs"><PlatformGlyph platform={a.platform} class="inline h-3 w-3" /> {fmtRating(a.rating_avg)}</div>{/if}{/each}</td>
-                <td class="text-xs text-zinc-500">{fmtDate(p.last_review_at)}</td>
-              </tr>
-            {:else}
-              <tr><td colspan="7" class="py-8 text-center text-zinc-400">No products yet — <a href="/products" use:link class="underline">link your store apps</a></td></tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+      <div class="min-w-0 lg:col-span-2"><ProductsTable {products} platform={filter.platform} /></div>
       <div class="card">
         <h2 class="mb-2 font-medium">Recent reviews</h2>
         <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
