@@ -205,6 +205,10 @@ func csvSafe(s string) string {
 type revenuePayoutsOut struct {
 	Currency string            `json:"currency"`
 	Rows     []store.PayoutRow `json:"rows"`
+	// Checks: per store, the carried payout check of each store-wide month
+	// (store.Settle): match, paid_later (ref = month it was paid in),
+	// settles (ref = first earlier month it pays), open, mismatch.
+	Checks map[string][]store.SettleResult `json:"checks"`
 }
 
 // revenuePayouts (OL-38 S3) lists what the stores reported as earned per
@@ -231,7 +235,27 @@ func (a *API) revenuePayouts(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, revenuePayoutsOut{Currency: rc, Rows: rows})
+	out := revenuePayoutsOut{Currency: rc, Rows: rows, Checks: map[string][]store.SettleResult{}}
+	for _, s := range []struct{ store, source string }{{"appstore", "apple-sales"}, {"googleplay", "play-sales"}} {
+		if st != "" && st != s.store {
+			continue
+		}
+		first, err := a.DB.SalesFirstDay(r.Context(), s.source)
+		if err != nil {
+			internalErr(w, err)
+			return
+		}
+		if first == "" {
+			continue
+		}
+		_, res, err := a.DB.PayoutChecks(r.Context(), s.store, s.source, first, true)
+		if err != nil {
+			internalErr(w, err)
+			return
+		}
+		out.Checks[s.store] = res
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func validMonth(m string) bool {

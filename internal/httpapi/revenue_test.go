@@ -216,6 +216,10 @@ func TestRevenuePayouts(t *testing.T) {
 	if app["app"] != "Notes" || app["sales_proceeds"].(float64) != 7 {
 		t.Fatalf("app row: %v", app)
 	}
+	checks := out["checks"].(map[string]any)["appstore"].([]any)
+	if len(checks) != 1 || checks[0].(map[string]any)["state"] != "match" || checks[0].(map[string]any)["month"] != "2026-10" {
+		t.Fatalf("checks: %v", out["checks"])
+	}
 	for _, bad := range []string{"store=x", "from=2026-13", "to=26-01"} {
 		if code, _ := c.do("GET", "/api/revenue/payouts?"+bad, nil); code != 400 {
 			t.Fatalf("%s: want 400, got %d", bad, code)

@@ -77,7 +77,7 @@ func TestSyncPayoutsStoresAndChecks(t *testing.T) {
 		t.Fatalf("total %.2f per app %.2f months %v (want 14, 14, 2025-01 present)", total, perApp, months)
 	}
 	joined := strings.Join(*logs, "\n")
-	if !strings.Contains(joined, "matches daily sales") || strings.Contains(joined, "differ") {
+	if !strings.Contains(joined, "matches daily sales") || strings.Contains(joined, "sales differ") {
 		t.Fatalf("check logs:\n%s", joined)
 	}
 
@@ -105,7 +105,25 @@ func TestSyncPayoutsStoresAndChecks(t *testing.T) {
 	if total != 7 {
 		t.Fatalf("corrected total = %.2f, want 7", total)
 	}
-	if !strings.Contains(strings.Join(*logs, "\n"), "differ") {
-		t.Fatalf("expected a differ warning:\n%s", strings.Join(*logs, "\n"))
+	// The latest report short-paid: open, not a warning yet.
+	if j := strings.Join(*logs, "\n"); !strings.Contains(j, "not paid yet") || strings.Contains(j, "sales differ") {
+		t.Fatalf("expected an open (not paid yet) line:\n%s", j)
+	}
+
+	// Third run: the December report pays the missing November sale plus
+	// the December one: November is "paid later", December settles it.
+	// A full run re-reads every month, so both are logged (the mock logger
+	// keeps format strings; store.Settle tests check the months).
+	// (mock key: report months are arbitrary here, the period decides)
+	fm.reports["2026-11"] = finHdr + finLine("11/29/2026", "12/27/2026", "NOTES", "2", "14.00", "USD", "111") + "Total_Rows\t1\n"
+	rc.Mode = models.SyncFull
+	*logs = nil
+	if err := ing.SyncSales(ctx, rc); err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(*logs, "\n")
+	if !strings.Contains(j, "the difference was paid later in") ||
+		!strings.Contains(j, "includes sales from %s paid in this report") || strings.Contains(j, "sales differ") {
+		t.Fatalf("expected paid later / settles lines:\n%s", j)
 	}
 }

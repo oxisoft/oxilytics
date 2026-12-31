@@ -129,39 +129,34 @@ func (in *Ingester) syncPayouts(ctx context.Context, rc *osync.RunContext, vendo
 	rc.Log("info", nil, "payouts: %d Apple financial reports read, %d payout rows stored", fetched, stored)
 
 	// Check: what Apple reports as earned for a fiscal month should equal
-	// the proceeds of the daily Sales reports of the same days. Only months
-	// fully inside the 365 days of daily reports can be checked.
+	// the proceeds of the daily Sales reports of the same days. Apple pays
+	// on settlement, so a difference that a later report pays is fine: the
+	// open balance is carried forward (store.Settle) and only a difference
+	// no later report settles is a warning. Only months inside the 365 days
+	// of daily reports can be checked; months read in this run are logged.
 	oldest := to.AddDate(0, 0, -salesBackfillDays+1).Format("2006-01-02")
-	pays, err := rc.DB.ListPayouts(ctx, string(models.StoreAppStore), "", "")
+	months, results, err := rc.DB.PayoutChecks(ctx, string(models.StoreAppStore), SalesSource, oldest, false)
 	if err != nil {
 		return err
 	}
-	type period struct{ from, to string }
-	paid := map[string]map[string]float64{}
-	periods := map[string]period{}
-	for _, p := range pays {
-		if p.AppID != 0 || !checked[p.Month] {
+	for i, r := range results {
+		m := months[i]
+		if !checked[m.Month] {
 			continue
 		}
-		if paid[p.Month] == nil {
-			paid[p.Month] = map[string]float64{}
-		}
-		paid[p.Month][p.Currency] += p.Amount
-		periods[p.Month] = period{p.PeriodFrom, p.PeriodTo}
-	}
-	for _, m := range sortedKeys(paid) {
-		pr := periods[m]
-		if pr.from < oldest {
-			continue
-		}
-		sales, err := rc.DB.SalesProceedsByCurrency(ctx, SalesSource, pr.from, pr.to)
-		if err != nil {
-			return err
-		}
-		if diff := payoutDiff(paid[m], sales); diff != "" {
-			rc.Log("warn", nil, "payouts %s (%s..%s): Apple financial report and daily sales differ: %s", m, pr.from, pr.to, diff)
-		} else {
-			rc.Log("info", nil, "payouts %s (%s..%s): matches daily sales (%s)", m, pr.from, pr.to, fmtAmounts(paid[m]))
+		head := fmt.Sprintf("payouts %s (%s..%s)", m.Month, m.From, m.To)
+		switch r.State {
+		case store.CheckMatch:
+			rc.Log("info", nil, "%s: matches daily sales (%s)", head, fmtAmounts(m.Paid))
+		case store.CheckPaidLater:
+			rc.Log("info", nil, "%s: %s; the difference was paid later in %s", head, payoutDiff(m.Paid, m.Sales), r.Ref)
+		case store.CheckSettles:
+			rc.Log("info", nil, "%s: %s; includes sales from %s paid in this report", head, payoutDiff(m.Paid, m.Sales), r.Ref)
+		case store.CheckOpen:
+			rc.Log("info", nil, "%s: %s; not paid yet, expected in a later report", head, payoutDiff(m.Paid, m.Sales))
+		default:
+			rc.Log("warn", nil, "%s: Apple financial report and daily sales differ: %s; open after later reports: %s",
+				head, payoutDiff(m.Paid, m.Sales), fmtAmounts(r.Open))
 		}
 	}
 	return nil
