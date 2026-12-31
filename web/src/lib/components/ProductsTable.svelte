@@ -6,11 +6,14 @@
   // Sortable by every numeric column; products with no downloads in the range
   // sink to the bottom and are dimmed instead of competing with real ones.
   import { link } from 'svelte-spa-router';
-  import { fmtNum, fmtCompact, fmtRating, fmtDate, PLATFORM_LABEL, PLATFORM_COLOR, productIcon } from '../format.js';
+  import { fmtNum, fmtMoney, fmtCompact, fmtRating, fmtDate, PLATFORM_LABEL, PLATFORM_COLOR, productIcon } from '../format.js';
   import PlatformGlyph from './PlatformGlyph.svelte';
   import Icon from './Icon.svelte';
 
-  let { products = [], platform = '' } = $props();
+  // proceeds: product id -> proceeds in `currency` (OL-38), or null when the
+  // viewer cannot see revenue or no sales report exists; then no column.
+  let { products = [], platform = '', proceeds = null, currency = 'EUR' } = $props();
+  const pr = (p) => proceeds?.[String(p.product.id)] || 0;
 
   const ORDER = ['ios', 'macos', 'android', 'windows'];
   const dl = (p) => (platform ? p.by_platform?.[platform]?.downloads || 0 : p.totals?.downloads || 0);
@@ -46,6 +49,7 @@
     change: (p) => { const c = change(p); return c === null ? -Infinity : c.kind === 'new' ? Infinity : c.v; },
     crashes: (p) => p.totals?.crashes || 0,
     rating: (p) => rating(p) ?? -1,
+    proceeds: pr,
     review: (p) => (p.last_review_at ? new Date(p.last_review_at).getTime() : 0),
   };
   function sortBy(k) {
@@ -86,6 +90,7 @@
           {@render head('name', 'Product', 'left')}
           {@render head('downloads', 'Downloads', 'left')}
           {@render head('change', 'vs prev.')}
+          {#if proceeds}{@render head('proceeds', 'Proceeds')}{/if}
           {@render head('crashes', 'Crashes')}
           {@render head('rating', 'Rating')}
           {@render head('review', 'Last review')}
@@ -134,6 +139,11 @@
                 <span class="pill bg-zinc-500/10 text-zinc-500">0%</span>
               {:else}<span class="text-zinc-300 dark:text-zinc-600">·</span>{/if}
             </td>
+            {#if proceeds}
+              <td class="whitespace-nowrap text-right tabular-nums">
+                {#if pr(p)}<span class="font-medium">{fmtMoney(pr(p), currency)}</span>{:else}<span class="text-zinc-300 dark:text-zinc-600">·</span>{/if}
+              </td>
+            {/if}
             <td class="text-right tabular-nums">
               {#if p.totals?.crashes}<span class="pill bg-amber-500/10 text-amber-700 dark:text-amber-400"><Icon name="alert" class="h-3 w-3" />{fmtNum(p.totals.crashes)}</span>
               {:else}<span class="text-zinc-300 dark:text-zinc-600">0</span>{/if}
@@ -149,7 +159,7 @@
             </td>
           </tr>
         {:else}
-          <tr><td colspan="6" class="py-10 text-center text-zinc-400">No products yet. <a href="/products" use:link class="underline">Link your store apps</a></td></tr>
+          <tr><td colspan={proceeds ? 7 : 6} class="py-10 text-center text-zinc-400">No products yet. <a href="/products" use:link class="underline">Link your store apps</a></td></tr>
         {/each}
       </tbody>
     </table>

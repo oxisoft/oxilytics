@@ -14,7 +14,7 @@
   let error = $state('');
   let editOpen = $state(false);
   let editing = $state(null); // null = create
-  let form = $state({ email: '', name: '', role: 'viewer', password: '', disabled: false });
+  let form = $state({ email: '', name: '', role: 'viewer', password: '', disabled: false, view_revenue: false });
   let fields = $state({});
   let pwOpen = $state(false);
   let pwTarget = $state(null);
@@ -27,14 +27,14 @@
   }
   onMount(load);
 
-  function openCreate() { editing = null; form = { email: '', name: '', role: 'viewer', password: '', disabled: false }; fields = {}; editOpen = true; }
-  function openEdit(u) { editing = u; form = { email: u.email, name: u.name, role: u.role, password: '', disabled: u.disabled }; fields = {}; editOpen = true; }
+  function openCreate() { editing = null; form = { email: '', name: '', role: 'viewer', password: '', disabled: false, view_revenue: false }; fields = {}; editOpen = true; }
+  function openEdit(u) { editing = u; form = { email: u.email, name: u.name, role: u.role, password: '', disabled: u.disabled, view_revenue: !!u.view_revenue }; fields = {}; editOpen = true; }
 
   async function save(e) {
     e.preventDefault();
     fields = {};
     try {
-      if (editing) await api.put('/users/' + editing.id, { name: form.name, role: form.role, disabled: form.disabled });
+      if (editing) await api.put('/users/' + editing.id, { name: form.name, role: form.role, disabled: form.disabled, view_revenue: form.view_revenue });
       else await api.post('/users/', form);
       editOpen = false;
       toasts.success(editing ? 'User updated' : 'User created');
@@ -68,13 +68,14 @@
 {:else}
   <div class="card overflow-x-auto p-0">
     <table class="table">
-      <thead><tr><th>Name</th><th>E-mail</th><th>Role</th><th>2FA</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>E-mail</th><th>Role</th><th>Revenue</th><th>2FA</th><th>Status</th><th>Last login</th><th></th></tr></thead>
       <tbody>
         {#each users as u (u.id)}
           <tr>
             <td class="font-medium">{u.name}{#if u.id === session.user?.id}<span class="ml-1 text-xs text-zinc-400">(you)</span>{/if}</td>
             <td>{u.email}</td>
             <td><span class="badge {u.role === 'admin' ? 'bg-brand-50 text-brand-700 dark:bg-brand-700/30 dark:text-brand-50' : 'bg-zinc-100 dark:bg-zinc-800'}">{u.role}</span></td>
+            <td>{u.role === 'admin' || u.view_revenue ? 'yes' : '—'}</td>
             <td>{u.totp_enabled ? 'on' : '—'}</td>
             <td>{#if u.disabled}<span class="badge bg-red-100 text-red-700">disabled</span>{:else}<span class="badge bg-emerald-100 text-emerald-700">active</span>{/if}</td>
             <td class="text-zinc-500">{fmtDateTime(u.last_login_at)}</td>
@@ -99,6 +100,9 @@
       <div><label class="label" for="u-pw">Temporary password (min 10 chars)</label><input id="u-pw" class="input" type="text" bind:value={form.password} required minlength="10" autocomplete="off" />{#if fields.password}<p class="text-xs text-red-600">{fields.password}</p>{/if}</div>
     {:else}
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={form.disabled} />Disabled (cannot sign in)</label>
+    {/if}
+    {#if form.role === 'viewer' && editing}
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" class="mt-0.5" bind:checked={form.view_revenue} /><span>Can see revenue<span class="block text-xs text-zinc-500">Sales, refunds and proceeds on the dashboard and in the API. Admins always can.</span></span></label>
     {/if}
     <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" onclick={() => (editOpen = false)}>Cancel</button><button class="btn-primary">{editing ? 'Save' : 'Create'}</button></div>
   </form>

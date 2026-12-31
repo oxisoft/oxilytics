@@ -7,6 +7,9 @@ class Session {
   setup = $state(null);
 
   get isAdmin() { return this.user?.role === 'admin'; }
+  // Revenue is admin-only unless an admin switched it on for this viewer
+  // (OL-38). The server enforces it; this only hides what would 403.
+  get canViewRevenue() { return this.isAdmin || !!this.user?.view_revenue; }
   get authenticated() { return !!this.user; }
 
   set(user) { this.user = user; this.loaded = true; }

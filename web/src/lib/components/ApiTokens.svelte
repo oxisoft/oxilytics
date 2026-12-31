@@ -15,6 +15,7 @@
   let tokens = $state(null);
   let name = $state('');
   let canRunSync = $state(false);
+  let canViewRevenue = $state(false);
   let creating = $state(false);
   let fresh = $state(null);
   let confirmRevoke = $state(null);
@@ -27,10 +28,11 @@
     if (!name.trim()) return;
     creating = true;
     try {
-      const t = await api.post('/me/tokens', { name: name.trim(), can_run_sync: canRunSync });
+      const t = await api.post('/me/tokens', { name: name.trim(), can_run_sync: canRunSync, can_view_revenue: canViewRevenue });
       fresh = t;
       name = '';
       canRunSync = false;
+      canViewRevenue = false;
       await load();
     } catch (err) { toasts.error(err.message); }
     finally { creating = false; }
@@ -103,6 +105,18 @@
         </span>
       </label>
     {/if}
+    {#if session.canViewRevenue}
+      <label class="mt-2 flex items-start gap-2 text-sm">
+        <input type="checkbox" class="mt-0.5" bind:checked={canViewRevenue} />
+        <span>
+          Allow this token to <strong>read revenue</strong>
+          <span class="block text-xs text-zinc-500">
+            Sales, refunds and proceeds. Without it the token sees downloads,
+            crashes and reviews only. Chosen now and fixed for the life of the token.
+          </span>
+        </span>
+      </label>
+    {/if}
   </form>
 
   {#if tokens === null}
@@ -123,6 +137,9 @@
                   <span class="badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">read + start sync</span>
                 {:else}
                   <span class="text-zinc-500">read only</span>
+                {/if}
+                {#if t.can_view_revenue}
+                  <span class="badge ml-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">revenue</span>
                 {/if}
               </td>
               <td class="text-xs text-zinc-500">{fmtDateTime(t.created_at)}</td>

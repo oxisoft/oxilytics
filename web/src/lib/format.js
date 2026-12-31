@@ -8,6 +8,16 @@ export function fmtCompact(n) {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
 
+// Money in the reporting currency. Whole units once the number is big enough
+// that cents are noise; compact (12.3K) only where space is tight.
+export function fmtMoney(n, currency = 'EUR', compact = false) {
+  if (n === null || n === undefined || !isFinite(n)) return '—';
+  const o = { style: 'currency', currency, maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 };
+  if (compact) { o.notation = 'compact'; o.maximumFractionDigits = 1; }
+  try { return new Intl.NumberFormat('en', o).format(n); }
+  catch { return n.toFixed(2) + ' ' + currency; }
+}
+
 export function fmtPct(n, digits = 1) {
   if (n === null || n === undefined || !isFinite(n)) return '—';
   const s = (n > 0 ? '+' : '') + n.toFixed(digits) + '%';
