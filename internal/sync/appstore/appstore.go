@@ -50,6 +50,8 @@ type Ingester struct {
 	PollEvery     time.Duration
 	// Concurrency bounds how many apps are synced at once.
 	Concurrency int
+	// Sales overrides the sales report client (tests); nil = use c if it can.
+	Sales SalesClient
 }
 
 func New(c Client) *Ingester {

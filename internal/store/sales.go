@@ -136,6 +136,14 @@ func (d *DB) LatestFXDay(ctx context.Context) (string, error) {
 	return s.String, err
 }
 
+// CountFXRatesUpTo counts stored rates on or before day (within a week, so a
+// rate from years earlier does not count as covering day).
+func (d *DB) CountFXRatesUpTo(ctx context.Context, day string) (int64, error) {
+	var n int64
+	err := d.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM fx_rates WHERE day<=?1 AND day>=date(?1,'-7 days')`, day).Scan(&n)
+	return n, err
+}
+
 // rateExpr is the EUR rate of currency column col on day column day: the
 // latest ECB rate on or before that day (no rates on weekends and holidays),
 // 1 for EUR, NULL when the currency has no rate yet.

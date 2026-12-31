@@ -22,6 +22,16 @@ const (
 	KeyRetentionDays   = "metrics.retention_days"
 	KeyDefaultRange    = "ui.default_range_days"
 	KeyProductsSuggest = "products.suggest"
+
+	// Sales and revenue (OL-38).
+	KeyVendorNumber      = "appstore.vendor_number"   // Apple vendor number for Sales/Finance reports; "" = sales off
+	KeyReportingCurrency = "sales.reporting_currency" // ISO 4217, proceeds are converted into it
+	KeyFXFetch           = "sales.fx_fetch"           // fetch ECB reference rates during syncs
+)
+
+var (
+	vendorRe   = regexp.MustCompile(`^[0-9]{6,12}$`)
+	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 )
 
 // ViewerKeys are readable by viewers; everything else is admin-only.
@@ -51,7 +61,15 @@ func Validate(kv map[string]string) map[string]string {
 	for k, v := range kv {
 		v = strings.TrimSpace(v)
 		switch k {
-		case KeyScheduleEnabled, KeyProductsSuggest:
+		case KeyVendorNumber:
+			if v != "" && !vendorRe.MatchString(v) {
+				errs[k] = "must be the numeric vendor number from App Store Connect (Payments and Financial Reports), or empty"
+			}
+		case KeyReportingCurrency:
+			if !currencyRe.MatchString(v) {
+				errs[k] = "must be a 3-letter currency code like EUR or USD"
+			}
+		case KeyScheduleEnabled, KeyProductsSuggest, KeyFXFetch:
 			if v != "true" && v != "false" {
 				errs[k] = "must be true or false"
 			}
@@ -89,6 +107,9 @@ func (s *Service) Update(ctx context.Context, kv map[string]string) (map[string]
 	clean := make(map[string]string, len(kv))
 	for k, v := range kv {
 		clean[k] = strings.TrimSpace(v)
+		if k == KeyReportingCurrency {
+			clean[k] = strings.ToUpper(clean[k])
+		}
 	}
 	if errs := Validate(clean); len(errs) > 0 {
 		return errs, nil

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oxisoft/oxilytics/internal/fx"
 	"github.com/oxisoft/oxilytics/internal/models"
 	"github.com/oxisoft/oxilytics/internal/settings"
 	"github.com/oxisoft/oxilytics/internal/store"
@@ -51,12 +52,24 @@ type SelfCheckingIngester interface {
 	VerifyReportNames(ctx context.Context, rc *RunContext, apps []models.App) error
 }
 
+// SalesIngester lets an ingester import sales and revenue reports once per
+// run, after the per-app sync (OL-38). Sales are an extra: a failure here is
+// logged as a warning and never fails the download sync.
+type SalesIngester interface {
+	SyncSales(ctx context.Context, rc *RunContext) error
+}
+
+// FXFetcher returns ECB reference rates from since (YYYY-MM-DD) on.
+type FXFetcher func(ctx context.Context, since string, now time.Time) ([]fx.Rate, error)
+
 // Engine owns running syncs.
 type Engine struct {
 	db        *store.DB
 	settings  *settings.Service
 	ingesters map[models.Store]Ingester
 	tz        *time.Location
+	// FX fetches exchange rates for sales; nil disables the step (tests).
+	FX FXFetcher
 
 	mu      sync.Mutex
 	running map[models.Store]*runHandle
@@ -69,7 +82,8 @@ type runHandle struct {
 }
 
 func NewEngine(db *store.DB, st *settings.Service, tz *time.Location, ingesters ...Ingester) *Engine {
-	e := &Engine{db: db, settings: st, tz: tz, ingesters: map[models.Store]Ingester{}, running: map[models.Store]*runHandle{}}
+	e := &Engine{db: db, settings: st, tz: tz, ingesters: map[models.Store]Ingester{}, running: map[models.Store]*runHandle{},
+		FX: func(ctx context.Context, since string, now time.Time) ([]fx.Rate, error) { return fx.Fetch(ctx, nil, since, now) }}
 	for _, in := range ingesters {
 		e.ingesters[in.Store()] = in
 	}
@@ -163,6 +177,7 @@ type RunContext struct {
 	From, To    string // YYYY-MM-DD inclusive
 	OverlapDays int
 	Suggest     bool
+	Settings    map[string]string // all settings at run start
 	Log         func(level string, appID *int64, format string, args ...any)
 	AddRows     func(metrics, reviews int64)
 	Stats       *Stats
@@ -219,7 +234,7 @@ func (e *Engine) execute(ctx context.Context, in Ingester, h *runHandle) {
 		return
 	}
 	overlap := settings.Int(all, settings.KeyOverlapDays, 3)
-	rc := &RunContext{Run: run, DB: e.db, Mode: run.Mode, OverlapDays: overlap, Suggest: settings.Bool(all, settings.KeyProductsSuggest), Log: log,
+	rc := &RunContext{Run: run, DB: e.db, Mode: run.Mode, OverlapDays: overlap, Suggest: settings.Bool(all, settings.KeyProductsSuggest), Log: log, Settings: all,
 		Stats: &Stats{Apps: map[string]*AppStat{}, Steps: map[string]int64{}}}
 
 	today := time.Now().In(e.tz)
@@ -373,6 +388,7 @@ func (e *Engine) execute(ctx context.Context, in Ingester, h *runHandle) {
 		if failed > 0 {
 			log("warn", nil, "finished with %d app errors", failed)
 		}
+		e.salesStep(ctx, in, rc)
 		log("info", nil, "run finished: %d metric rows, %d reviews", rowsMetrics, rowsReviews)
 		e.finish(run, models.SyncSucceeded, nil, rc.Stats)
 	}
@@ -520,4 +536,88 @@ func SuggestProduct(ctx context.Context, rc *RunContext, app *models.App) {
 	}
 	_ = rc.DB.SetAppSuggestion(ctx, app.ID, &p.ID)
 	rc.Log("info", &app.ID, "%s looks like product %q — confirm on the Products screen", app.Name, p.Name)
+}
+
+// salesStep imports sales reports (if the ingester supports them) and then
+// refreshes exchange rates and reporting-currency proceeds. Never fails the run.
+func (e *Engine) salesStep(ctx context.Context, in Ingester, rc *RunContext) {
+	si, ok := in.(SalesIngester)
+	if !ok || ctx.Err() != nil {
+		return
+	}
+	t0 := time.Now()
+	if err := si.SyncSales(ctx, rc); err != nil {
+		rc.Log("warn", nil, "sales: %v", err)
+	}
+	if ctx.Err() == nil {
+		e.fxStep(ctx, rc)
+	}
+	rc.Stats.mu.Lock()
+	rc.Stats.Steps["sales"] += time.Since(t0).Milliseconds()
+	rc.Stats.mu.Unlock()
+}
+
+// fxStep fetches the ECB rates sales still need and recomputes proceeds_rc.
+func (e *Engine) fxStep(ctx context.Context, rc *RunContext) {
+	cur, err := e.db.SalesCurrencies(ctx)
+	if err != nil {
+		rc.Log("warn", nil, "sales fx: %v", err)
+		return
+	}
+	if len(cur) == 0 {
+		return
+	}
+	rcur := strings.ToUpper(strings.TrimSpace(rc.Settings[settings.KeyReportingCurrency]))
+	if rcur == "" {
+		rcur = "EUR"
+	}
+	if e.FX != nil && rc.Settings[settings.KeyFXFetch] != "false" {
+		since := ""
+		for _, day := range cur {
+			if since == "" || day < since {
+				since = day
+			}
+		}
+		latest, err := e.db.LatestFXDay(ctx)
+		if err != nil {
+			rc.Log("warn", nil, "sales fx: %v", err)
+			return
+		}
+		// Rates already cover the oldest sale: only the recent tail is
+		// missing (a week back so late ECB publications are picked up).
+		if latest != "" {
+			if l, err := time.Parse("2006-01-02", latest); err == nil {
+				if tail := l.AddDate(0, 0, -7).Format("2006-01-02"); tail > since && e.hasRateOn(ctx, since) {
+					since = tail
+				}
+			}
+		}
+		rates, err := e.FX(ctx, since, time.Now())
+		if err != nil {
+			rc.Log("warn", nil, "sales fx: rates not updated: %v", err)
+		} else {
+			conv := make([]store.FXRate, len(rates))
+			for i, r := range rates {
+				conv[i] = store.FXRate{Day: r.Day, Currency: r.Currency, Rate: r.Rate}
+			}
+			if _, err := e.db.UpsertFXRates(ctx, conv); err != nil {
+				rc.Log("warn", nil, "sales fx: store rates: %v", err)
+			}
+		}
+	}
+	updated, missing, err := e.db.ApplyFXRates(ctx, rcur)
+	if err != nil {
+		rc.Log("warn", nil, "sales fx: convert: %v", err)
+		return
+	}
+	if missing > 0 {
+		rc.Log("warn", nil, "sales: %d of %d rows have no exchange rate into %s yet", missing, updated, rcur)
+	}
+}
+
+// hasRateOn reports whether some stored rate is on or before day, i.e. the
+// oldest sale can already be converted.
+func (e *Engine) hasRateOn(ctx context.Context, day string) bool {
+	n, err := e.db.CountFXRatesUpTo(ctx, day)
+	return err == nil && n > 0
 }
