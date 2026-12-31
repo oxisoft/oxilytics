@@ -138,3 +138,63 @@ func (d *DB) SalesSKUApps(ctx context.Context, source string) (map[string]int64,
 	}
 	return out, rows.Err()
 }
+
+// PayoutRow is one payouts_months row as the API shows it: the reported
+// amount, the same amount in the reporting currency (rate of the period's
+// last day) and, for the comparison, the proceeds the daily sales reports
+// summed to over the same days, app and currency.
+type PayoutRow struct {
+	Store      string   `json:"store"`
+	Month      string   `json:"month"`
+	PeriodFrom string   `json:"period_from"`
+	PeriodTo   string   `json:"period_to"`
+	AppID      int64    `json:"app_id"` // 0 = store-wide total
+	App        string   `json:"app"`
+	Currency   string   `json:"currency"`
+	Units      int64    `json:"units"`
+	Amount     float64  `json:"amount"`
+	AmountRC   *float64 `json:"amount_rc"`
+	SalesSum   float64  `json:"sales_proceeds"`
+}
+
+// PayoutReport lists payouts of months from..to (YYYY-MM, empty = open) for
+// one store ("" = all), totals first within each month, converted to rc.
+func (d *DB) PayoutReport(ctx context.Context, st, from, to, rc string) ([]PayoutRow, error) {
+	rc = strings.ToUpper(strings.TrimSpace(rc))
+	if rc == "" {
+		rc = "EUR"
+	}
+	if to == "" {
+		to = "9999-12"
+	}
+	q := `SELECT p.store, p.month, p.period_from, p.period_to, COALESCE(p.app_id,0), COALESCE(a.name,''),
+		p.currency, p.units, p.amount,
+		CASE WHEN p.currency=?4 THEN p.amount ELSE p.amount / ` + rateExpr("p.currency", "p.period_to") + ` * ` + rateExpr("?4", "p.period_to") + ` END,
+		COALESCE((SELECT SUM(s.proceeds) FROM sales_days s
+			WHERE s.source = CASE p.store WHEN 'appstore' THEN 'apple-sales' ELSE 'play-sales' END
+			AND s.currency = p.currency AND s.day BETWEEN p.period_from AND p.period_to
+			AND (p.app_id IS NULL OR s.app_id = p.app_id)), 0)
+		FROM payouts_months p LEFT JOIN apps a ON a.id = p.app_id
+		WHERE (?1='' OR p.store=?1) AND p.month BETWEEN ?2 AND ?3
+		ORDER BY p.month DESC, p.store, COALESCE(p.app_id,0), p.currency`
+	rows, err := d.r.QueryContext(ctx, q, st, from, to, rc)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PayoutRow{}
+	for rows.Next() {
+		var p PayoutRow
+		var amt sql.NullFloat64
+		if err := rows.Scan(&p.Store, &p.Month, &p.PeriodFrom, &p.PeriodTo, &p.AppID, &p.App,
+			&p.Currency, &p.Units, &p.Amount, &amt, &p.SalesSum); err != nil {
+			return nil, err
+		}
+		if amt.Valid {
+			v := amt.Float64
+			p.AmountRC = &v
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

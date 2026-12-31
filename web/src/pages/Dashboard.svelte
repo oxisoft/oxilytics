@@ -224,7 +224,10 @@
         <div class="card lg:col-span-2">
           <div class="mb-2 flex items-center justify-between">
             <h2 class="font-medium">Proceeds</h2>
-            <a href={'/api/revenue/export.csv' + qs({ ...filter.params })} class="text-xs text-zinc-500 underline" download>Export CSV</a>
+            <span class="flex gap-3">
+              <a href="/payouts" use:link class="text-xs text-zinc-500 underline">Payouts</a>
+              <a href={'/api/revenue/export.csv' + qs({ ...filter.params })} class="text-xs text-zinc-500 underline" download>Export CSV</a>
+            </span>
           </div>
           {#if revSeries?.series?.some((s) => s.values.some((v) => v))}
             <ChartView type="bar" stacked labels={revSeries.buckets} series={revSeries.series.map((s) => ({ key: s.key, label: PLATFORM_LABEL[s.key] || s.label, values: s.values }))} height={220} yFormat={(v) => fmtMoney(v, cur, true)} xUnit={bucket} />

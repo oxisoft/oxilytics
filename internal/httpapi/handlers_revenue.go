@@ -29,6 +29,7 @@ func (a *API) mountRevenue(r chi.Router) {
 		r.Get("/series", a.revenueSeries)
 		r.Get("/breakdown", a.revenueBreakdown)
 		r.Get("/export.csv", a.revenueExport)
+		r.Get("/payouts", a.revenuePayouts)
 	})
 }
 
@@ -199,4 +200,48 @@ func csvSafe(s string) string {
 		return "'" + s
 	}
 	return s
+}
+
+type revenuePayoutsOut struct {
+	Currency string            `json:"currency"`
+	Rows     []store.PayoutRow `json:"rows"`
+}
+
+// revenuePayouts (OL-38 S3) lists what the stores reported as earned per
+// month (Apple Financial reports, Play earnings), store-wide and per app,
+// next to the daily sales proceeds of the same days so a gap stands out.
+// Query: store=appstore|googleplay, from/to = YYYY-MM (both optional).
+func (a *API) revenuePayouts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	st := q.Get("store")
+	if st != "" && st != "appstore" && st != "googleplay" {
+		badRequest(w, "unknown store")
+		return
+	}
+	from, to := q.Get("from"), q.Get("to")
+	for _, m := range []string{from, to} {
+		if m != "" && !validMonth(m) {
+			badRequest(w, "from/to must be YYYY-MM")
+			return
+		}
+	}
+	rc := a.reportingCurrency(r)
+	rows, err := a.DB.PayoutReport(r.Context(), st, from, to, rc)
+	if err != nil {
+		internalErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, revenuePayoutsOut{Currency: rc, Rows: rows})
+}
+
+func validMonth(m string) bool {
+	if len(m) != 7 || m[4] != '-' {
+		return false
+	}
+	for i, c := range m {
+		if i != 4 && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return m[5:] >= "01" && m[5:] <= "12"
 }

@@ -181,3 +181,44 @@ func TestRevenueViewerNeedsAdminGrant(t *testing.T) {
 		t.Fatalf("viewer after revoke: want 403, got %d", code)
 	}
 }
+
+func TestRevenuePayouts(t *testing.T) {
+	c, db := newTestServer(t, false)
+	seedAdmin(t, db)
+	seedSales(t, db)
+	login(t, c)
+	ctx := context.Background()
+	ios, _ := db.GetAppByStoreID(ctx, models.StoreAppStore, "111")
+	rows := []store.Payout{
+		{Store: "appstore", Month: "2026-10", PeriodFrom: "2026-09-27", PeriodTo: "2026-10-31", Currency: "USD", Units: 1, Amount: 7},
+		{Store: "appstore", Month: "2026-10", PeriodFrom: "2026-09-27", PeriodTo: "2026-10-31", AppID: ios.ID, Currency: "USD", Units: 1, Amount: 7},
+	}
+	if err := db.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := db.ReplacePayouts(ctx, tx, "apple-finance", []string{"2026-10"}, rows)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := c.do("GET", "/api/revenue/payouts?store=appstore&from=2026-01&to=2026-12", nil)
+	if code != 200 {
+		t.Fatalf("payouts: %d %v", code, out)
+	}
+	got := out["rows"].([]any)
+	if len(got) != 2 || out["currency"] != "EUR" {
+		t.Fatalf("payouts rows: %v", out)
+	}
+	total := got[0].(map[string]any)
+	app := got[1].(map[string]any)
+	// Daily sales of the period: 14 - 7 USD = 7, matching the payout; 1 EUR = 1 USD.
+	if total["app_id"].(float64) != 0 || total["sales_proceeds"].(float64) != 7 || total["amount_rc"].(float64) != 7 {
+		t.Fatalf("total row: %v", total)
+	}
+	if app["app"] != "Notes" || app["sales_proceeds"].(float64) != 7 {
+		t.Fatalf("app row: %v", app)
+	}
+	for _, bad := range []string{"store=x", "from=2026-13", "to=26-01"} {
+		if code, _ := c.do("GET", "/api/revenue/payouts?"+bad, nil); code != 400 {
+			t.Fatalf("%s: want 400, got %d", bad, code)
+		}
+	}
+}

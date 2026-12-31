@@ -24,6 +24,7 @@
   import IgnoredApps from './pages/IgnoredApps.svelte';
   import Profile from './pages/Profile.svelte';
   import About from './pages/About.svelte';
+  import Payouts from './pages/Payouts.svelte';
   import NotFound from './pages/NotFound.svelte';
 
   const routes = {
@@ -38,6 +39,7 @@
     '/apps': Apps,
     '/reviews': Reviews,
     '/reviews/:id': Reviews,
+    '/payouts': Payouts,
     '/sync': Sync,
     '/sync/runs/:id': SyncRun,
     '/settings': Settings,
