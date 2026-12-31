@@ -26,13 +26,18 @@ CREATE TABLE sales_days (
 CREATE INDEX sales_days_day ON sales_days(day);
 
 -- What a store actually paid for a month (Apple Finance, Play Earnings).
--- app_id NULL = the store-wide total for that month.
+-- app_id NULL = the store-wide total for that month. month is the store's
+-- (fiscal) month; period_from..period_to are its exact days, so the sales of
+-- the same days can be summed and compared against what was paid.
 CREATE TABLE payouts_months (
-    store      TEXT NOT NULL CHECK (store IN ('appstore','googleplay')),
-    month      TEXT NOT NULL,
-    app_id     INTEGER REFERENCES apps(id) ON DELETE CASCADE,
-    currency   TEXT NOT NULL,
-    amount     REAL NOT NULL,
+    store       TEXT NOT NULL CHECK (store IN ('appstore','googleplay')),
+    month       TEXT NOT NULL,
+    period_from TEXT NOT NULL DEFAULT '',
+    period_to   TEXT NOT NULL DEFAULT '',
+    app_id      INTEGER REFERENCES apps(id) ON DELETE CASCADE,
+    currency    TEXT NOT NULL,
+    units       INTEGER NOT NULL DEFAULT 0,
+    amount      REAL NOT NULL,
     source     TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );

@@ -52,6 +52,8 @@ type Ingester struct {
 	Concurrency int
 	// Sales overrides the sales report client (tests); nil = use c if it can.
 	Sales SalesClient
+	// Finance overrides the financial report client (tests); nil = use c if it can.
+	Finance FinanceClient
 }
 
 func New(c Client) *Ingester {

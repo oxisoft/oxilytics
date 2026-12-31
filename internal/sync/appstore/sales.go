@@ -43,6 +43,41 @@ func (in *Ingester) SyncSales(ctx context.Context, rc *osync.RunContext) error {
 		rc.Log("info", nil, "sales: no Apple vendor number set (Settings), sales import skipped")
 		return nil
 	}
+	to, err := time.Parse("2006-01-02", rc.To)
+	if err != nil {
+		return fmt.Errorf("bad run range end %q", rc.To)
+	}
+	appByAppleID, err := in.appleAppIDs(ctx, rc)
+	if err != nil {
+		return err
+	}
+	// Daily sales first: the payouts check compares against them. A daily
+	// failure does not stop the payouts step, both are reported.
+	errDaily := in.syncDailySales(ctx, rc, vendor, to, appByAppleID)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	errPay := in.syncPayouts(ctx, rc, vendor, to, appByAppleID)
+	return errors.Join(errDaily, errPay)
+}
+
+// appleAppIDs maps Apple identifiers to our app ids (ignored apps too: money
+// must add up even for an app hidden from the dashboard).
+func (in *Ingester) appleAppIDs(ctx context.Context, rc *osync.RunContext) (map[string]int64, error) {
+	appByAppleID := map[string]int64{}
+	for _, ignored := range []bool{false, true} {
+		known, err := rc.DB.ListApps(ctx, store.AppFilter{Store: models.StoreAppStore, Ignored: ignored})
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range known {
+			appByAppleID[a.StoreAppID] = a.ID
+		}
+	}
+	return appByAppleID, nil
+}
+
+func (in *Ingester) syncDailySales(ctx context.Context, rc *osync.RunContext, vendor string, to time.Time, appByAppleID map[string]int64) error {
 	sc := in.Sales
 	if sc == nil {
 		if c, ok := in.c.(SalesClient); ok {
@@ -51,28 +86,13 @@ func (in *Ingester) SyncSales(ctx context.Context, rc *osync.RunContext) error {
 			return nil
 		}
 	}
-	to, err := time.Parse("2006-01-02", rc.To)
-	if err != nil {
-		return fmt.Errorf("bad run range end %q", rc.To)
-	}
 	recent := rc.OverlapDays + 2
 	if recent < 4 {
 		recent = 4
 	}
 	recentFrom := to.AddDate(0, 0, -recent+1).Format("2006-01-02")
 
-	// Map Apple identifiers and SKUs to our apps (ignored apps too: money
-	// must add up even for an app hidden from the dashboard).
-	appByAppleID := map[string]int64{}
-	for _, ignored := range []bool{false, true} {
-		known, err := rc.DB.ListApps(ctx, store.AppFilter{Store: models.StoreAppStore, Ignored: ignored})
-		if err != nil {
-			return err
-		}
-		for _, a := range known {
-			appByAppleID[a.StoreAppID] = a.ID
-		}
-	}
+	// In-app lines name their parent app by SKU.
 	appBySKU := map[string]string{}
 	if apps, err := in.c.Apps(ctx); err == nil {
 		for _, a := range apps {
