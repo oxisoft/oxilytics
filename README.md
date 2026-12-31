@@ -92,6 +92,18 @@ Every review from both stores in one inbox: full-text search, filter by rating,
 platform, product, country or developer-reply status, and **CSV export**.
 Metrics export to CSV too, so the numbers drop straight into a spreadsheet.
 
+### Sales and revenue (since 1.1.0)
+Optional. Enter your App Store **vendor number** in *Settings → Sales and
+revenue* and OxiLytics reads Apple's daily Sales reports and monthly Financial
+reports; Google Play `sales/` and `earnings/` files come from the same bucket as
+the other Play reports (the service account needs *View financial data*). You
+get **proceeds** in one reporting currency (ECB daily rates), sales and refunds,
+a proceeds chart, a Proceeds column per product, CSV export, and a **Payouts**
+page that checks each store payout against the summed daily sales, including
+sales Apple pays a month or two later. Revenue is visible to admins only;
+viewers and API tokens need an explicit grant, so existing tokens and the MCP
+server never see money.
+
 ### Sync
 **Full sync** walks the entire available history; **delta sync** fetches only
 what changed. Run it manually or let the built-in scheduler do it daily. Every

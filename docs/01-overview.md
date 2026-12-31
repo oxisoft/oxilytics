@@ -36,7 +36,7 @@ carries its per-platform split underneath so the composition stays visible.
 
 ## Non-goals (v1)
 
-- Revenue, proceeds, subscriptions, in-app purchases.
+- Subscription analytics beyond money (active subscribers, churn, trials). Sales, proceeds and payouts arrived in 1.1.0 (optional, needs the App Store vendor number).
 - Rating **history** (daily average / count series). v1 stores only the current snapshot.
 - Single-app sync; sync always covers a whole store.
 - Microsoft Store / Partner Center.

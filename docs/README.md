@@ -32,7 +32,7 @@ One Go binary · one Docker image · one SQLite file · one git repository.
 - **No rating history in v1**: only the current store-wide average/count per store app (refreshed each sync) plus review stars. Daily rating series are v2.
 - An App Store listing covering iOS+macOS is platform `ios`; macOS-only is `macos`.
 - No single-app sync in v1; stores sync in parallel, one run per store.
-- v1 data: **downloads/installs, ratings & reviews, crashes**. No revenue, no subscriptions.
+- v1 data: **downloads/installs, ratings & reviews, crashes**. Since 1.1.0 optionally sales, proceeds and payouts (admins only by default); no subscription analytics.
 - **Single workspace**, several users with roles `admin` / `viewer`.
 - Store credentials are **mounted files / env vars** — never entered through the UI, never stored in the DB. The UI contains a **setup guide** per store with the exact steps and a connection test.
 - Sync runs in two modes, **full** (from account creation) and **delta** (since last successful run), started **manually from the dashboard** or **once a day at a configurable time**.
