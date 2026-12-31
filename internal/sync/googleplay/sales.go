@@ -44,6 +44,7 @@ func (in *Ingester) SyncSales(ctx context.Context, rc *osync.RunContext) error {
 	}
 	sort.Slice(objs, func(i, j int) bool { return objs[i].Name < objs[j].Name })
 	var files, rowsIn int64
+	salesMonths := map[string]bool{}
 	unknown := map[string]bool{}
 	for _, o := range objs {
 		if ctx.Err() != nil {
@@ -100,8 +101,14 @@ func (in *Ingester) SyncSales(ctx context.Context, rc *osync.RunContext) error {
 			return fmt.Errorf("store sales %s: %w", o.Name, err)
 		}
 		files++
+		salesMonths[month] = true
 	}
 	rc.Log("info", nil, "sales: %d Play sales reports read, %d sales rows stored", files, rowsIn)
+	// Earnings after sales: they replace the proceeds estimate of rows that
+	// exist by now. A failing earnings step is a warning, never a failed sync.
+	if err := in.syncEarnings(ctx, rc, salesMonths, appByPkg); err != nil {
+		rc.Log("warn", nil, "payouts: %v", err)
+	}
 	return nil
 }
 
