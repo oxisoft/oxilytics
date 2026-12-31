@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,6 +27,8 @@ func (a *API) mountRevenue(r chi.Router) {
 	r.Route("/revenue", func(r chi.Router) {
 		r.Use(a.requireRevenue)
 		r.Get("/summary", a.revenueSummary)
+		r.Get("/overview", a.revenueOverview)
+		r.Get("/rows", a.revenueRows)
 		r.Get("/series", a.revenueSeries)
 		r.Get("/breakdown", a.revenueBreakdown)
 		r.Get("/export.csv", a.revenueExport)
@@ -268,4 +271,121 @@ func validMonth(m string) bool {
 		}
 	}
 	return m[5:] >= "01" && m[5:] <= "12"
+}
+
+// revenueOverview (OL-39) is the always-meaningful money picture under a
+// scope (product_id, platform): lifetime, the last 12 calendar months against
+// the 12 before, a monthly series by platform, last sale, best month. It
+// ignores from/to on purpose: sales are sparse, and a 30-day window is empty
+// most of the time.
+type revenueOverviewOut struct {
+	Currency   string                         `json:"currency"`
+	HasSales   bool                           `json:"has_sales"`
+	FirstDay   string                         `json:"first_day"`
+	LastDay    string                         `json:"last_day"`
+	Lifetime   store.RevenueTotals            `json:"lifetime"`
+	YearFrom   string                         `json:"year_from"`
+	YearTo     string                         `json:"year_to"`
+	Year       store.RevenueTotals            `json:"year"`
+	PrevYear   store.RevenueTotals            `json:"prev_year"`
+	Countries  int64                          `json:"countries"`
+	SKUs       int64                          `json:"skus"`
+	Months     []string                       `json:"months"`
+	Series     []revenueSeriesEntry           `json:"series"`
+	LastSale   *store.LastSale                `json:"last_sale"`
+	BestMonth  *store.MonthTotal              `json:"best_month"`
+	ByPlatform map[string]store.RevenueTotals `json:"by_platform"`
+}
+
+func (a *API) revenueOverview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	sc := scopeParams(r)
+	to := time.Now().UTC().AddDate(0, 0, -1)
+	start := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11, 0)
+	from, toS := start.Format("2006-01-02"), to.Format("2006-01-02")
+	pf, pt := start.AddDate(-1, 0, 0).Format("2006-01-02"), start.AddDate(0, 0, -1).Format("2006-01-02")
+	out := revenueOverviewOut{Currency: a.reportingCurrency(r), YearFrom: from, YearTo: toS, Series: []revenueSeriesEntry{}}
+	fail := func(err error) bool {
+		if err != nil {
+			internalErr(w, err)
+			return true
+		}
+		return false
+	}
+	var err error
+	if out.FirstDay, out.LastDay, err = a.DB.SalesSpan(ctx, sc); fail(err) {
+		return
+	}
+	out.HasSales = out.FirstDay != ""
+	if out.Lifetime, err = a.DB.SumRevenue(ctx, sc, "0000-01-01", "9999-12-31"); fail(err) {
+		return
+	}
+	if out.Year, err = a.DB.SumRevenue(ctx, sc, from, toS); fail(err) {
+		return
+	}
+	if out.PrevYear, err = a.DB.SumRevenue(ctx, sc, pf, pt); fail(err) {
+		return
+	}
+	if out.ByPlatform, err = a.DB.SumRevenueByPlatform(ctx, sc, from, toS); fail(err) {
+		return
+	}
+	if out.Countries, out.SKUs, err = a.DB.RevenueReach(ctx, sc, from, toS); fail(err) {
+		return
+	}
+	if out.LastSale, err = a.DB.LastSale(ctx, sc); fail(err) {
+		return
+	}
+	if out.BestMonth, err = a.DB.BestMonth(ctx, sc); fail(err) {
+		return
+	}
+	pts, err := a.DB.RevenueSeries(ctx, sc, from, toS, "platform", "month")
+	if fail(err) {
+		return
+	}
+	out.Months = bucketsBetween(from, toS, "month")
+	idx := map[string]int{}
+	for i, b := range out.Months {
+		idx[b] = i
+	}
+	series := map[string]*revenueSeriesEntry{}
+	var order []string
+	for _, p := range pts {
+		s, ok := series[p.Key]
+		if !ok {
+			s = &revenueSeriesEntry{Key: p.Key, Label: p.Label, Values: make([]float64, len(out.Months))}
+			series[p.Key] = s
+			order = append(order, p.Key)
+		}
+		if i, ok := idx[p.Bucket]; ok {
+			s.Values[i] += p.Value
+		}
+	}
+	for _, k := range order {
+		out.Series = append(out.Series, *series[k])
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// revenueRows (OL-39) lists the stored sales rows of a range, newest first,
+// for the sales list on the Sales screens. Aggregates only: no order data
+// exists to show. limit defaults to 200, at most 1000.
+func (a *API) revenueRows(w http.ResponseWriter, r *http.Request) {
+	from, to, _, _ := rangeParams(r)
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	rows, err := a.DB.SaleExportRows(r.Context(), scopeParams(r), from, to)
+	if err != nil {
+		internalErr(w, err)
+		return
+	}
+	out := make([]store.SaleExportRow, 0, len(rows))
+	for i := len(rows) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, rows[i])
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"currency": a.reportingCurrency(r), "from": from, "to": to, "total": len(rows), "rows": out})
 }

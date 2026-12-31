@@ -25,6 +25,7 @@
   import Profile from './pages/Profile.svelte';
   import About from './pages/About.svelte';
   import Payouts from './pages/Payouts.svelte';
+  import Sales from './pages/Sales.svelte';
   import NotFound from './pages/NotFound.svelte';
 
   const routes = {
@@ -40,6 +41,7 @@
     '/reviews': Reviews,
     '/reviews/:id': Reviews,
     '/payouts': Payouts,
+    '/sales': Sales,
     '/sync': Sync,
     '/sync/runs/:id': SyncRun,
     '/settings': Settings,

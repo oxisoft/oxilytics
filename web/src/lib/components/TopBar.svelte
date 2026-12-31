@@ -11,6 +11,7 @@
   const nav = $derived([
     { path: '/', label: 'Dashboard', icon: 'dashboard' },
     { path: '/products', label: 'Products', icon: 'products' },
+    ...(session.canViewRevenue ? [{ path: '/sales', label: 'Sales', icon: 'sales' }] : []),
     { path: '/reviews', label: 'Reviews', icon: 'reviews' },
     { path: '/sync', label: 'Sync', icon: 'sync' },
     ...(session.isAdmin ? [{ path: '/settings', label: 'Settings', icon: 'settings' }] : []),

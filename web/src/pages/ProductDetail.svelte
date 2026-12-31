@@ -17,6 +17,8 @@
   import ProductPicker from '../lib/components/ProductPicker.svelte';
   import IgnoreDialog from '../lib/components/IgnoreDialog.svelte';
   import ReviewsList from '../lib/components/ReviewsList.svelte';
+  import SalesOverview from '../lib/components/SalesOverview.svelte';
+  import SalesDetails from '../lib/components/SalesDetails.svelte';
 
   let { params = {} } = $props();
   let product = $state(null);
@@ -135,7 +137,7 @@
   {/if}
 
   <nav class="mb-4 flex flex-wrap gap-1 border-b border-zinc-200 dark:border-zinc-800" aria-label="Tabs">
-    {#each [['overview', 'Overview'], ['downloads', 'Downloads'], ['countries', 'Countries'], ['crashes', 'Crashes'], ['ratings', 'Ratings'], ['reviews', 'Reviews'], ...(session.isAdmin ? [['apps', 'Store apps']] : [])] as [k, label]}
+    {#each [['overview', 'Overview'], ...(session.canViewRevenue ? [['sales', 'Sales']] : []), ['downloads', 'Downloads'], ['countries', 'Countries'], ['crashes', 'Crashes'], ['ratings', 'Ratings'], ['reviews', 'Reviews'], ...(session.isAdmin ? [['apps', 'Store apps']] : [])] as [k, label]}
       <button class="-mb-px border-b-2 px-3 py-2 text-sm {tab === k ? 'border-brand-600 font-medium' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}" onclick={() => (tab = k)}>{label}</button>
     {/each}
     {#if ['overview', 'downloads', 'crashes'].includes(tab)}
@@ -146,6 +148,7 @@
   </nav>
 
   {#if tab === 'overview'}
+    <div class="mb-4"><SalesOverview productId={product.id} platform={filter.platform} onDetails={() => (tab = 'sales')} /></div>
     <div class="grid gap-4 lg:grid-cols-3">
       <div class="card lg:col-span-2"><h2 class="mb-2 font-medium">Downloads</h2>{#if series.downloads}<ChartView type={mode === 'stacked' ? 'bar' : 'line'} stacked={mode === 'stacked'} labels={series.downloads.buckets} series={chartSeries(series.downloads)} yFormat={fmtCompact} />{/if}</div>
       <div class="card"><h2 class="mb-2 font-medium">Platform share</h2>{#if summary}<ChartView type="doughnut" labels={Object.keys(summary.by_platform).map((k) => PLATFORM_LABEL[k] || k)} series={[{ label: 'Downloads', values: Object.values(summary.by_platform).map((v) => v.downloads), keys: Object.keys(summary.by_platform) }]} />{/if}</div>
@@ -154,6 +157,8 @@
         <ul class="space-y-2">{#each product.apps as a}<li class="flex items-center gap-2 text-sm"><PlatformGlyph platform={a.platform} />{PLATFORM_LABEL[a.platform]}<span class="ml-auto text-lg font-semibold text-amber-500">{a.rating_avg ? '★ ' + fmtRating(a.rating_avg) : '—'}</span>{#if a.rating_count}<span class="text-xs text-zinc-400">({fmtNum(a.rating_count)})</span>{/if}</li>{/each}</ul>
       </div>
     </div>
+  {:else if tab === 'sales'}
+    <SalesDetails productId={product.id} allowRange />
   {:else if tab === 'downloads'}
     <div class="space-y-4">
       {#each [['downloads', 'Downloads'], ['updates', 'Updates'], ['uninstalls', 'Uninstalls']] as [k, label]}

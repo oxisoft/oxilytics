@@ -161,16 +161,25 @@ func (d *DB) RevenueBreakdown(ctx context.Context, sc Scope, from, to, group str
 
 // SaleExportRow is one sales_days row with its app, for the CSV export.
 type SaleExportRow struct {
-	Day, Store, Platform, App, Country, SKU, Kind, Currency string
-	Units                                                   int64
-	Proceeds                                                float64
-	ProceedsRC                                              *float64
+	Day        string   `json:"day"`
+	Store      string   `json:"store"`
+	Platform   string   `json:"platform"`
+	App        string   `json:"app"`
+	Product    string   `json:"product"`
+	ProductID  int64    `json:"product_id"`
+	Country    string   `json:"country"`
+	SKU        string   `json:"sku"`
+	Kind       string   `json:"kind"`
+	Currency   string   `json:"currency"`
+	Units      int64    `json:"units"`
+	Proceeds   float64  `json:"proceeds"`
+	ProceedsRC *float64 `json:"proceeds_rc"`
 }
 
 func (d *DB) SaleExportRows(ctx context.Context, sc Scope, from, to string) ([]SaleExportRow, error) {
 	where, args := sc.where("a")
-	rows, err := d.r.QueryContext(ctx, `SELECT m.day, a.store, a.platform, a.name, m.country, m.sku, m.kind, m.currency, m.units, m.proceeds, m.proceeds_rc
-		FROM sales_days m JOIN apps a ON a.id=m.app_id
+	rows, err := d.r.QueryContext(ctx, `SELECT m.day, a.store, a.platform, a.name, COALESCE(p.name,''), COALESCE(a.product_id,0), m.country, m.sku, m.kind, m.currency, m.units, m.proceeds, m.proceeds_rc
+		FROM sales_days m JOIN apps a ON a.id=m.app_id LEFT JOIN products p ON p.id=a.product_id
 		WHERE m.day BETWEEN ? AND ? AND `+strings.Join(where, " AND ")+`
 		ORDER BY m.day, a.name, m.sku, m.country, m.kind`, append([]any{from, to}, args...)...)
 	if err != nil {
@@ -180,7 +189,7 @@ func (d *DB) SaleExportRows(ctx context.Context, sc Scope, from, to string) ([]S
 	var out []SaleExportRow
 	for rows.Next() {
 		var r SaleExportRow
-		if err := rows.Scan(&r.Day, &r.Store, &r.Platform, &r.App, &r.Country, &r.SKU, &r.Kind, &r.Currency, &r.Units, &r.Proceeds, &r.ProceedsRC); err != nil {
+		if err := rows.Scan(&r.Day, &r.Store, &r.Platform, &r.App, &r.Product, &r.ProductID, &r.Country, &r.SKU, &r.Kind, &r.Currency, &r.Units, &r.Proceeds, &r.ProceedsRC); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

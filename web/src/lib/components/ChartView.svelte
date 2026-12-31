@@ -42,6 +42,9 @@
     if (!m) return raw;
     const [, year, month, day] = m;
     if (xUnit === 'month') return `${MONTHS[Number(month) - 1]} ${year}`;
+    // A run of months inside one card (sales overview): short names, the year
+    // only on January and on the first bucket, so every bar keeps its label.
+    if (xUnit === 'mon') return month === '01' || raw === labels[0] ? `${MONTHS[Number(month) - 1]} ${year}` : MONTHS[Number(month) - 1];
     return `${Number(day)} ${MONTHS[Number(month) - 1]}`;
   }
 
@@ -77,7 +80,7 @@
           ticks: {
             color: tick,
             autoSkip: true,
-            autoSkipPadding: 16,
+            autoSkipPadding: xUnit === 'mon' ? 4 : 16,
             maxRotation: 0,
             minRotation: 0,
             callback(value) {

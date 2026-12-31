@@ -3,7 +3,7 @@
   import { link } from 'svelte-spa-router';
   import { api, qs } from '../lib/api.js';
   import { filter } from '../lib/filter.svelte.js';
-  import { fmtCompact, fmtMoney, trimPending, lastDataIndex, fmtRating, fmtDate, PLATFORM_LABEL, productIcon } from '../lib/format.js';
+  import { fmtCompact, trimPending, lastDataIndex, fmtRating, fmtDate, PLATFORM_LABEL, productIcon } from '../lib/format.js';
   import FilterBar from '../lib/components/FilterBar.svelte';
   import KpiCard from '../lib/components/KpiCard.svelte';
   import ChartView from '../lib/components/ChartView.svelte';
@@ -15,6 +15,7 @@
   import ProgressBar from '../lib/components/ProgressBar.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import ProductsTable from '../lib/components/ProductsTable.svelte';
+  import SalesOverview from '../lib/components/SalesOverview.svelte';
   import { session } from '../lib/session.svelte.js';
 
   let summary = $state(null);
@@ -29,7 +30,6 @@
   // only once a sales report has been ingested (has_sales), so instances
   // without a vendor number look exactly as before.
   let revenue = $state(null);
-  let revSeries = $state(null);
   let revByProduct = $state(null);
   let error = $state('');
   let loading = $state(true);
@@ -82,13 +82,12 @@
       if (session.canViewRevenue) {
         // A revenue failure must never take the download dashboard down.
         try {
-          [revenue, revSeries, revByProduct] = await Promise.all([
+          [revenue, revByProduct] = await Promise.all([
             api.get('/revenue/summary' + qs(p)),
-            api.get('/revenue/series' + qs({ ...p, group: 'platform', bucket })),
             api.get('/revenue/breakdown' + qs({ ...p, group: 'product' })),
           ]);
-        } catch { revenue = revSeries = revByProduct = null; }
-      } else { revenue = revSeries = revByProduct = null; }
+        } catch { revenue = revByProduct = null; }
+      } else { revenue = revByProduct = null; }
       const cut = lastDataIndex(dlRaw);
       downloads = trimPending(dlRaw, cut);
       crashes = trimPending(crRaw, cut);
@@ -105,7 +104,6 @@
   });
   const showRevenue = $derived(!!revenue?.has_sales);
   const cur = $derived(revenue?.currency || 'EUR');
-  const money = (v) => fmtMoney(v, cur);
   // product id -> proceeds, for the Proceeds column of the products table.
   const proceedsByProduct = $derived(showRevenue
     ? Object.fromEntries((revByProduct?.rows || []).map((r) => [String(r.key), r.proceeds]))
@@ -209,32 +207,9 @@
       </div>
     </div>
 
-    {#if showRevenue}
-      <div class="mb-4 grid gap-4 lg:grid-cols-3">
-        <div class="flex flex-col gap-3">
-          <KpiCard label="Proceeds" value={revenue.totals.proceeds} prev={revenue.prev.proceeds} format={money} split={Object.fromEntries(Object.entries(revenue.by_platform || {}).map(([k, v]) => [k, v.proceeds]))} sub="after store commission, in {cur}" />
-          <div class="grid grid-cols-2 gap-3">
-            <KpiCard label="Sales" value={revenue.totals.sales} prev={revenue.prev.sales} />
-            <KpiCard label="Refunds" value={revenue.totals.refunds} prev={revenue.prev.refunds} invert />
-          </div>
-          {#if revenue.totals.missing}
-            <p class="text-xs text-amber-600">{revenue.totals.missing} sales rows have no exchange rate yet and are not in the total.</p>
-          {/if}
-        </div>
-        <div class="card lg:col-span-2">
-          <div class="mb-2 flex items-center justify-between">
-            <h2 class="font-medium">Proceeds</h2>
-            <span class="flex gap-3">
-              <a href="/payouts" use:link class="text-xs text-zinc-500 underline">Payouts</a>
-              <a href={'/api/revenue/export.csv' + qs({ ...filter.params })} class="text-xs text-zinc-500 underline" download>Export CSV</a>
-            </span>
-          </div>
-          {#if revSeries?.series?.some((s) => s.values.some((v) => v))}
-            <ChartView type="bar" stacked labels={revSeries.buckets} series={revSeries.series.map((s) => ({ key: s.key, label: PLATFORM_LABEL[s.key] || s.label, values: s.values }))} height={220} yFormat={(v) => fmtMoney(v, cur, true)} xUnit={bucket} />
-          {:else}<p class="py-16 text-center text-sm text-zinc-400">No sales in this range</p>{/if}
-        </div>
-      </div>
-    {/if}
+    <!-- Sales overview (OL-39): 12 months, lifetime, last sale. Always has
+         an answer; the selected period is one tile inside it. -->
+    <div class="mb-4"><SalesOverview productId={filter.product || null} platform={filter.platform} detailsHref="/sales" period={showRevenue ? revenue : null} periodLabel="Selected period" /></div>
 
     <div class="mb-4 grid gap-4 lg:grid-cols-3">
       <div class="card">

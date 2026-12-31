@@ -148,3 +148,25 @@ export function productIcon(row) {
   if (p.icon_url) return p.icon_url;
   return (row.apps || []).find((a) => a.icon_url)?.icon_url || null;
 }
+
+// Sales kinds as stored in sales_days.kind (OL-38), for labels and badges.
+export const SALE_KIND_LABEL = { paid_app: 'Paid app', iap: 'In-app purchase', sub_start: 'New subscription', sub_renewal: 'Renewal', refund: 'Refund' };
+
+// "today", "yesterday", "12 days ago", "3 months ago" for an ISO day.
+export function fmtAgo(day, now = new Date()) {
+  if (!day) return '';
+  const d = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.parse(day + 'T00:00:00Z')) / 86400000);
+  if (isNaN(d)) return '';
+  if (d <= 0) return 'today';
+  if (d === 1) return 'yesterday';
+  if (d < 45) return d + ' days ago';
+  const m = Math.round(d / 30.4);
+  return m < 12 ? m + ' months ago' : Math.round(d / 365) + (Math.round(d / 365) === 1 ? ' year ago' : ' years ago');
+}
+
+// "Oct 2026" from "2026-10" or "2026-10-01".
+export function fmtMonth(m) {
+  if (!m) return '';
+  const d = new Date(m.slice(0, 7) + '-01T00:00:00Z');
+  return isNaN(d) ? m : d.toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}

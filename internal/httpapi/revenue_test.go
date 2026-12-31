@@ -226,3 +226,49 @@ func TestRevenuePayouts(t *testing.T) {
 		}
 	}
 }
+
+func TestRevenueOverviewAndRows(t *testing.T) {
+	c, db := newTestServer(t, false)
+	seedAdmin(t, db)
+	seedSales(t, db)
+	login(t, c)
+
+	code, out := c.do("GET", "/api/revenue/overview", nil)
+	if code != 200 {
+		t.Fatalf("overview: %d %v", code, out)
+	}
+	if out["has_sales"] != true || out["first_day"] != "2026-10-05" || out["last_day"] != "2026-10-06" {
+		t.Fatalf("span: %v", out)
+	}
+	if p := out["lifetime"].(map[string]any)["proceeds"].(float64); math.Abs(p-12) > 0.001 {
+		t.Fatalf("lifetime proceeds: want 12, got %v", p)
+	}
+	if len(out["months"].([]any)) != 12 {
+		t.Fatalf("months: want 12, got %v", out["months"])
+	}
+	ls := out["last_sale"].(map[string]any)
+	// The refund on 10-06 is not a sale; of the two 10-05 rows the bigger one wins.
+	if ls["day"] != "2026-10-05" || ls["sku"] != "notes" || ls["platform"] != "ios" {
+		t.Fatalf("last sale: %v", ls)
+	}
+	if bm := out["best_month"].(map[string]any); bm["month"] != "2026-10" {
+		t.Fatalf("best month: %v", bm)
+	}
+
+	code, out = c.do("GET", "/api/revenue/overview?platform=android", nil)
+	if code != 200 || math.Abs(out["lifetime"].(map[string]any)["proceeds"].(float64)-5) > 0.001 {
+		t.Fatalf("android overview: %d %v", code, out)
+	}
+
+	code, out = c.do("GET", "/api/revenue/rows?"+revRange, nil)
+	if code != 200 {
+		t.Fatalf("rows: %d %v", code, out)
+	}
+	rows := out["rows"].([]any)
+	if out["total"].(float64) != 3 || len(rows) != 3 || rows[0].(map[string]any)["day"] != "2026-10-06" {
+		t.Fatalf("rows (newest first): %v", out)
+	}
+	if code, _ := c.do("GET", "/api/revenue/rows?"+revRange+"&limit=1", nil); code != 200 {
+		t.Fatalf("rows limit: %d", code)
+	}
+}

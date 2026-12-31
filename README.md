@@ -98,7 +98,10 @@ revenue* and OxiLytics reads Apple's daily Sales reports and monthly Financial
 reports; Google Play `sales/` and `earnings/` files come from the same bucket as
 the other Play reports (the service account needs *View financial data*). You
 get **proceeds** in one reporting currency (ECB daily rates), sales and refunds,
-a proceeds chart, a Proceeds column per product, CSV export, and a **Payouts**
+a **Sales overview** on the dashboard and on every product page (last 12
+months, lifetime, last sale, best month), a **Sales** page and a product
+**Sales** tab with proceeds over time, breakdowns by product, item and country,
+and the list of sales rows, a Proceeds column per product, CSV export, and a **Payouts**
 page that checks each store payout against the summed daily sales, including
 sales Apple pays a month or two later. Revenue is visible to admins only;
 viewers and API tokens need an explicit grant, so existing tokens and the MCP
