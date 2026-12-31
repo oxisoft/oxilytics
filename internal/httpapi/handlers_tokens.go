@@ -33,8 +33,9 @@ func (a *API) listTokens(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createToken(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name       string `json:"name"`
-		CanRunSync bool   `json:"can_run_sync"`
+		Name           string `json:"name"`
+		CanRunSync     bool   `json:"can_run_sync"`
+		CanViewRevenue bool   `json:"can_view_revenue"`
 	}
 	if err := decode(r, &body); err != nil {
 		badRequest(w, err.Error())
@@ -60,17 +61,25 @@ func (a *API) createToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.CanViewRevenue && !permissions.Can(u, permissions.ViewRevenue) {
+		writeFieldErrs(w, map[string]string{
+			"can_view_revenue": "your account cannot see revenue, so a token cannot either",
+		})
+		return
+	}
+
 	plaintext, hash, err := auth.GenerateToken()
 	if err != nil {
 		internalErr(w, err)
 		return
 	}
 	tok := &models.APIToken{
-		UserID:     u.ID,
-		Name:       body.Name,
-		Hash:       hash,
-		Prefix:     plaintext[:auth.PrefixLen],
-		CanRunSync: body.CanRunSync,
+		UserID:         u.ID,
+		Name:           body.Name,
+		Hash:           hash,
+		Prefix:         plaintext[:auth.PrefixLen],
+		CanRunSync:     body.CanRunSync,
+		CanViewRevenue: body.CanViewRevenue,
 	}
 	if err := a.DB.CreateAPIToken(r.Context(), tok); err != nil {
 		internalErr(w, err)

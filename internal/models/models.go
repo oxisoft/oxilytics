@@ -13,18 +13,20 @@ const (
 func (r Role) Valid() bool { return r == RoleAdmin || r == RoleViewer }
 
 type User struct {
-	ID           int64      `json:"id"`
-	Email        string     `json:"email"`
-	Name         string     `json:"name"`
-	PasswordHash string     `json:"-"`
-	Role         Role       `json:"role"`
-	TOTPSecret   *string    `json:"-"`
-	TOTPRecovery *string    `json:"-"`
-	TOTPEnabled  bool       `json:"totp_enabled"`
-	Disabled     bool       `json:"disabled"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	LastLoginAt  *time.Time `json:"last_login_at"`
+	ID           int64   `json:"id"`
+	Email        string  `json:"email"`
+	Name         string  `json:"name"`
+	PasswordHash string  `json:"-"`
+	Role         Role    `json:"role"`
+	TOTPSecret   *string `json:"-"`
+	TOTPRecovery *string `json:"-"`
+	TOTPEnabled  bool    `json:"totp_enabled"`
+	Disabled     bool    `json:"disabled"`
+	// ViewRevenue lets a viewer see sales and proceeds. Admins always can.
+	ViewRevenue bool       `json:"view_revenue"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	LastLoginAt *time.Time `json:"last_login_at"`
 }
 
 // APIToken is a credential for scripts and integrations. Owned by the user who
@@ -47,6 +49,10 @@ type APIToken struct {
 	// CanRunSync permits POST /api/sync/runs and nothing else beyond reads.
 	// The route still enforces the owner's run_sync permission.
 	CanRunSync bool `json:"can_run_sync"`
+	// CanViewRevenue permits the /api/revenue/* reads. Without it a token
+	// sees exactly what it saw before revenue existed. The owner must be
+	// allowed to see revenue too.
+	CanViewRevenue bool `json:"can_view_revenue"`
 	// Plaintext is populated only in the response that creates the token.
 	Plaintext string `json:"token,omitempty"`
 }
@@ -135,10 +141,10 @@ type Review struct {
 	DeveloperRepliedAt *time.Time `json:"developer_replied_at"`
 	FetchedAt          time.Time  `json:"fetched_at"`
 	// joined
-	AppName  string   `json:"app_name,omitempty"`
-	Store    Store    `json:"store,omitempty"`
-	Platform Platform `json:"platform,omitempty"`
-	ProductID *int64  `json:"product_id,omitempty"`
+	AppName   string   `json:"app_name,omitempty"`
+	Store     Store    `json:"store,omitempty"`
+	Platform  Platform `json:"platform,omitempty"`
+	ProductID *int64   `json:"product_id,omitempty"`
 }
 
 type SyncMode string

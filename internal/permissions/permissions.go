@@ -17,6 +17,9 @@ const (
 	ViewSetup       Action = "view_setup"
 	TestStore       Action = "test_store"
 	ManageProfile   Action = "manage_profile"
+	// ViewRevenue: sales and proceeds. Admins always; viewers only when an
+	// admin switched it on for their account (User.ViewRevenue).
+	ViewRevenue Action = "view_revenue"
 )
 
 // Can reports whether a user may perform an action. Disabled users can do nothing.
@@ -31,6 +34,8 @@ func Can(u *models.User, a Action) bool {
 		switch a {
 		case ViewData, ViewSync, ViewSetup, ManageProfile:
 			return true
+		case ViewRevenue:
+			return u.ViewRevenue
 		}
 	}
 	return false

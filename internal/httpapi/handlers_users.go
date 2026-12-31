@@ -30,6 +30,9 @@ type userIn struct {
 	Role     models.Role `json:"role"`
 	Password string      `json:"password"`
 	Disabled *bool       `json:"disabled"`
+	// ViewRevenue switches sales and proceeds on for a viewer (admins see
+	// them anyway). Applied on update only; new users start without it.
+	ViewRevenue *bool `json:"view_revenue"`
 }
 
 func (a *API) createUser(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +114,12 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request) {
 	if err := a.DB.UpdateUser(r.Context(), id, name, role, disabled); err != nil {
 		internalErr(w, err)
 		return
+	}
+	if in.ViewRevenue != nil && *in.ViewRevenue != target.ViewRevenue {
+		if err := a.DB.SetUserViewRevenue(r.Context(), id, *in.ViewRevenue); err != nil {
+			internalErr(w, err)
+			return
+		}
 	}
 	u, _ := a.DB.GetUser(r.Context(), id)
 	writeJSON(w, 200, u)

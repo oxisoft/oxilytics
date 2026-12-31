@@ -8,13 +8,13 @@ import (
 	"github.com/oxisoft/oxilytics/internal/models"
 )
 
-const tokenCols = `id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, can_run_sync`
+const tokenCols = `id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, can_run_sync, can_view_revenue`
 
 func scanToken(sc interface{ Scan(...any) error }) (*models.APIToken, error) {
 	var t models.APIToken
 	var created string
 	var lastUsed, revoked sql.NullString
-	if err := sc.Scan(&t.ID, &t.UserID, &t.Name, &t.Hash, &t.Prefix, &created, &lastUsed, &revoked, &t.CanRunSync); err != nil {
+	if err := sc.Scan(&t.ID, &t.UserID, &t.Name, &t.Hash, &t.Prefix, &created, &lastUsed, &revoked, &t.CanRunSync, &t.CanViewRevenue); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
 		}
@@ -29,8 +29,8 @@ func scanToken(sc interface{ Scan(...any) error }) (*models.APIToken, error) {
 func (d *DB) CreateAPIToken(ctx context.Context, t *models.APIToken) error {
 	now := fmtTime(time.Now())
 	res, err := d.w.ExecContext(ctx,
-		`INSERT INTO api_tokens (user_id, name, token_hash, prefix, created_at, can_run_sync) VALUES (?,?,?,?,?,?)`,
-		t.UserID, t.Name, t.Hash, t.Prefix, now, t.CanRunSync)
+		`INSERT INTO api_tokens (user_id, name, token_hash, prefix, created_at, can_run_sync, can_view_revenue) VALUES (?,?,?,?,?,?,?)`,
+		t.UserID, t.Name, t.Hash, t.Prefix, now, t.CanRunSync, t.CanViewRevenue)
 	if err != nil {
 		return err
 	}

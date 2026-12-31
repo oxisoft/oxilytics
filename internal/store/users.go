@@ -12,14 +12,14 @@ import (
 var ErrNotFound = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
-const userCols = `id, email, name, password_hash, role, totp_secret, totp_recovery, disabled, created_at, updated_at, last_login_at`
+const userCols = `id, email, name, password_hash, role, totp_secret, totp_recovery, disabled, created_at, updated_at, last_login_at, view_revenue`
 
 func scanUser(sc interface{ Scan(...any) error }) (*models.User, error) {
 	var u models.User
 	var totpSecret, totpRecovery, lastLogin sql.NullString
 	var created, updated string
-	var disabled int
-	if err := sc.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &totpSecret, &totpRecovery, &disabled, &created, &updated, &lastLogin); err != nil {
+	var disabled, viewRevenue int
+	if err := sc.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &totpSecret, &totpRecovery, &disabled, &created, &updated, &lastLogin, &viewRevenue); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -29,6 +29,7 @@ func scanUser(sc interface{ Scan(...any) error }) (*models.User, error) {
 	u.TOTPRecovery = nullStr(totpRecovery)
 	u.TOTPEnabled = u.TOTPSecret != nil
 	u.Disabled = disabled == 1
+	u.ViewRevenue = viewRevenue == 1
 	u.CreatedAt = parseTime(created)
 	u.UpdatedAt = parseTime(updated)
 	u.LastLoginAt = parseTimePtr(lastLogin)
@@ -90,6 +91,16 @@ func (d *DB) ListUsers(ctx context.Context) ([]models.User, error) {
 
 func (d *DB) UpdateUser(ctx context.Context, id int64, name string, role models.Role, disabled bool) error {
 	res, err := d.w.ExecContext(ctx, `UPDATE users SET name=?, role=?, disabled=?, updated_at=? WHERE id=?`, name, role, boolInt(disabled), fmtTime(now()), id)
+	if err != nil {
+		return err
+	}
+	return affected(res)
+}
+
+// SetUserViewRevenue switches revenue visibility for one account (admins see
+// it regardless; the flag matters for viewers).
+func (d *DB) SetUserViewRevenue(ctx context.Context, id int64, on bool) error {
+	res, err := d.w.ExecContext(ctx, `UPDATE users SET view_revenue=?, updated_at=? WHERE id=?`, boolInt(on), fmtTime(now()), id)
 	if err != nil {
 		return err
 	}

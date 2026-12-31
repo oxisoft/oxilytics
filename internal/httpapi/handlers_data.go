@@ -24,6 +24,7 @@ func (a *API) mountData(r chi.Router) {
 	a.mountApps(r)
 	a.mountMetrics(r)
 	a.mountReviews(r)
+	a.mountRevenue(r)
 }
 
 func notImplemented(w http.ResponseWriter, _ *http.Request) {
