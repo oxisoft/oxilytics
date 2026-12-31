@@ -32,6 +32,9 @@
       'metrics.retention_days': s['metrics.retention_days'],
       'ui.default_range_days': s['ui.default_range_days'],
       'products.suggest': s['products.suggest'],
+      'appstore.vendor_number': s['appstore.vendor_number'] || '',
+      'sales.reporting_currency': s['sales.reporting_currency'] || 'EUR',
+      'sales.fx_fetch': s['sales.fx_fetch'] || 'true',
     };
     try { await api.put('/settings', body); toasts.success('Settings saved'); }
     catch (err) { if (err instanceof ApiError && Object.keys(err.fields).length) fields = err.fields; else toasts.error(err.message); }
@@ -73,6 +76,23 @@
       <div><label class="label" for="ret">Metrics retention in days (0 = keep forever)</label><input id="ret" class="input max-w-[6rem]" type="number" min="0" bind:value={s['metrics.retention_days']} />{#if fields['metrics.retention_days']}<p class="text-xs text-red-600">{fields['metrics.retention_days']}</p>{/if}</div>
       <div><label class="label" for="rng">Default dashboard range (days)</label><input id="rng" class="input max-w-[6rem]" type="number" min="1" max="3650" bind:value={s['ui.default_range_days']} />{#if fields['ui.default_range_days']}<p class="text-xs text-red-600">{fields['ui.default_range_days']}</p>{/if}</div>
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked={s['products.suggest'] === 'true'} onchange={(e) => (s['products.suggest'] = e.target.checked ? 'true' : 'false')} />Suggest a product for newly discovered store apps (linking stays manual)</label>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-medium">Sales and revenue</h2>
+      <div>
+        <label class="label" for="vendor">App Store vendor number (empty = sales import off)</label>
+        <input id="vendor" class="input max-w-[10rem]" inputmode="numeric" autocomplete="off" placeholder="e.g. 80012345" bind:value={s['appstore.vendor_number']} />
+        {#if fields['appstore.vendor_number']}<p class="text-xs text-red-600">{fields['appstore.vendor_number']}</p>{/if}
+        <p class="mt-1 text-xs text-zinc-500">App Store Connect, Payments and Financial Reports, top left. The API key needs the Finance or Admin role.</p>
+      </div>
+      <div>
+        <label class="label" for="cur">Reporting currency</label>
+        <input id="cur" class="input max-w-[6rem] uppercase" maxlength="3" bind:value={s['sales.reporting_currency']} />
+        {#if fields['sales.reporting_currency']}<p class="text-xs text-red-600">{fields['sales.reporting_currency']}</p>{/if}
+      </div>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked={(s['sales.fx_fetch'] || 'true') === 'true'} onchange={(e) => (s['sales.fx_fetch'] = e.target.checked ? 'true' : 'false')} />Fetch ECB reference rates to convert proceeds</label>
+      <p class="text-xs text-zinc-500">Google Play sales are read from the same Cloud Storage bucket as the install reports; the service account needs View financial data.</p>
     </section>
 
     <section class="card space-y-3">
