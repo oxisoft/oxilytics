@@ -49,6 +49,7 @@ func main() {
 	weights := []float64{0.3, 0.12, 0.1, 0.08, 0.07, 0.08, 0.1, 0.05, 0.05, 0.05}
 
 	today := time.Now().UTC()
+	var sales []store.SaleDay
 	for _, s := range specs {
 		p := &models.Product{Name: s.name}
 		if err := db.CreateProduct(ctx, p); err != nil {
@@ -157,8 +158,57 @@ func main() {
 				_, err := db.UpsertReviews(ctx, tx, revs)
 				return err
 			})
+
+			// sales (OL-38): a one-time Pro unlock and a yearly subscription,
+			// a few currencies, the odd refund. Proceeds are 70-85% of the price.
+			for i := *days; i >= 1; i-- {
+				d := today.AddDate(0, 0, -i).Format("2006-01-02")
+				growth := math.Pow(s.trend, float64(*days-i)/365)
+				for ci, cur := range []struct{ country, currency string }{{"US", "USD"}, {"DE", "EUR"}, {"GB", "GBP"}, {"PL", "PLN"}} {
+					price := []float64{4.99, 4.99, 3.99, 19.99}[ci]
+					add := func(sku, kind string, units int64, p, share float64) {
+						if units == 0 {
+							return
+						}
+						sales = append(sales, store.SaleDay{AppID: app.a.ID, Day: d, Country: cur.country, SKU: sku, Kind: kind, Currency: cur.currency,
+							Units: units, CustomerPrice: float64(units) * p, CustomerCurrency: cur.currency, Proceeds: math.Round(float64(units)*p*share*100) / 100})
+					}
+					lam := s.base / 120 * app.mult * growth * weights[ci] * 8
+					add(p.Slug+".pro", "iap", int64(lam*rng.Float64()*2), price, 0.85)
+					add(p.Slug+".yearly", "sub_start", int64(lam*rng.Float64()), price*3, 0.70)
+					add(p.Slug+".yearly", "sub_renewal", int64(lam*rng.Float64()*0.8), price*3, 0.85)
+					if rng.Intn(100) == 0 {
+						add(p.Slug+".pro", "refund", -1, price, 0.85)
+					}
+				}
+			}
 		}
 	}
+	if err := db.Tx(ctx, func(tx *sql.Tx) error {
+		dayset := map[string]bool{}
+		var ds []string
+		for _, r := range sales {
+			if !dayset[r.Day] {
+				dayset[r.Day] = true
+				ds = append(ds, r.Day)
+			}
+		}
+		_, err := db.ReplaceSalesDays(ctx, tx, "seed", ds, sales)
+		return err
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, "sales:", err)
+		os.Exit(1)
+	}
+	var rates []store.FXRate
+	for i := *days; i >= 0; i-- {
+		d := today.AddDate(0, 0, -i).Format("2006-01-02")
+		w := 1 + 0.02*math.Sin(float64(i)/40)
+		rates = append(rates, store.FXRate{Day: d, Currency: "USD", Rate: 1.08 * w}, store.FXRate{Day: d, Currency: "GBP", Rate: 0.85 * w}, store.FXRate{Day: d, Currency: "PLN", Rate: 4.30 * w})
+	}
+	_, _ = db.UpsertFXRates(ctx, rates)
+	_, _, _ = db.ApplyFXRates(ctx, "EUR")
+	// demo vendor number turns the revenue UI on; no ECB fetch from a dev box
+	_ = db.SetSettings(ctx, map[string]string{"appstore.vendor_number": "80000000", "sales.fx_fetch": "false"})
 	// an unassigned and an ignored listing
 	_, _, _ = db.UpsertApp(ctx, &models.App{Store: models.StoreGooglePlay, StoreAppID: "io.example.notes.beta", Name: "My Notes (beta)", Platform: models.PlatformAndroid})
 	old, _, _ := db.UpsertApp(ctx, &models.App{Store: models.StoreAppStore, StoreAppID: "999000111", Name: "Legacy Reader", Platform: models.PlatformIOS})
