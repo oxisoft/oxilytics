@@ -170,3 +170,12 @@ export function fmtMonth(m) {
   const d = new Date(m.slice(0, 7) + '-01T00:00:00Z');
   return isNaN(d) ? m : d.toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
+
+// "2 Dec to 31 Dec 2026" for a from/to pair of ISO days.
+export function fmtDateRange(from, to) {
+  const o = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+  const f = new Date(from + 'T00:00:00Z'), t = new Date(to + 'T00:00:00Z');
+  if (isNaN(f) || isNaN(t)) return `${from} to ${to}`;
+  const sameYear = f.getUTCFullYear() === t.getUTCFullYear();
+  return `${f.toLocaleDateString('en', sameYear ? o : { ...o, year: 'numeric' })} to ${t.toLocaleDateString('en', { ...o, year: 'numeric' })}`;
+}

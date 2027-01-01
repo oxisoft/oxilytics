@@ -140,7 +140,7 @@ func (d *DB) TopCountries(ctx context.Context, sc Scope, from, to, metric string
 	}
 	where, args := sc.where("a")
 	q := `SELECT m.country, COALESCE(SUM(` + col + `),0) v FROM metric_days m JOIN apps a ON a.id=m.app_id
-		WHERE m.country<>'*' AND m.day BETWEEN ? AND ? AND ` + strings.Join(where, " AND ") + ` GROUP BY m.country ORDER BY v DESC LIMIT ?`
+		WHERE m.country<>'*' AND m.day BETWEEN ? AND ? AND ` + strings.Join(where, " AND ") + ` GROUP BY m.country HAVING v <> 0 ORDER BY v DESC LIMIT ?`
 	rows, err := d.r.QueryContext(ctx, q, append(append([]any{from, to}, args...), limit)...)
 	if err != nil {
 		return nil, 0, err
@@ -241,6 +241,9 @@ func (d *DB) DayRows(ctx context.Context, sc Scope, from, to string) ([]DayRow, 
 }
 
 // CountryRows: per-country per-platform totals for the Countries tab.
+// A metric_days row exists when ANY metric moved (an update, an uninstall),
+// so rows where the requested metric is 0 are dropped: otherwise a product
+// with only updates in the range listed countries with 0 downloads.
 type CountryPlatformRow struct {
 	Country  string `json:"country"`
 	Platform string `json:"platform"`
@@ -253,8 +256,8 @@ func (d *DB) CountryRows(ctx context.Context, sc Scope, from, to, metric string)
 		return nil, fmt.Errorf("unknown metric %q", metric)
 	}
 	where, args := sc.where("a")
-	q := `SELECT m.country, a.platform, COALESCE(SUM(` + col + `),0) FROM metric_days m JOIN apps a ON a.id=m.app_id
-		WHERE m.country<>'*' AND m.day BETWEEN ? AND ? AND ` + strings.Join(where, " AND ") + ` GROUP BY m.country, a.platform ORDER BY 3 DESC`
+	q := `SELECT m.country, a.platform, COALESCE(SUM(` + col + `),0) v FROM metric_days m JOIN apps a ON a.id=m.app_id
+		WHERE m.country<>'*' AND m.day BETWEEN ? AND ? AND ` + strings.Join(where, " AND ") + ` GROUP BY m.country, a.platform HAVING v <> 0 ORDER BY v DESC`
 	rows, err := d.r.QueryContext(ctx, q, append([]any{from, to}, args...)...)
 	if err != nil {
 		return nil, err

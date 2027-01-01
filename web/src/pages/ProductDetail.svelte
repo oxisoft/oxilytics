@@ -5,7 +5,7 @@
   import { filter } from '../lib/filter.svelte.js';
   import { session } from '../lib/session.svelte.js';
   import { toasts } from '../lib/toast.svelte.js';
-  import { fmtNum, fmtCompact, trimPending, lastDataIndex, countryName, fmtRating, PLATFORM_LABEL, STORE_LABEL, productIcon } from '../lib/format.js';
+  import { fmtDateRange, fmtNum, fmtCompact, trimPending, lastDataIndex, countryName, fmtRating, PLATFORM_LABEL, STORE_LABEL, productIcon } from '../lib/format.js';
   import FilterBar from '../lib/components/FilterBar.svelte';
   import KpiCard from '../lib/components/KpiCard.svelte';
   import ChartView from '../lib/components/ChartView.svelte';
@@ -171,11 +171,15 @@
       </div>
     </div>
   {:else if tab === 'countries'}
+    {#if !countryTable.length}
+      <div class="card py-10 text-center text-sm text-zinc-500">No downloads in {fmtDateRange(filter.from, filter.to)}. Pick a longer period to see which countries download this product.</div>
+    {:else}
     <div class="grid gap-4 lg:grid-cols-2">
       <div class="card"><h2 class="mb-2 font-medium">Top 15 countries by downloads</h2><ChartView type="bar" stacked labels={countryTable.slice(0, 15).map((c) => countryName(c.country))} series={platformsPresent.map((p) => ({ key: p, label: PLATFORM_LABEL[p], values: countryTable.slice(0, 15).map((c) => c[p] || 0) }))} height={360} /></div>
       <div class="card max-h-[420px] overflow-auto p-0"><table class="table"><thead class="sticky top-0 bg-white dark:bg-zinc-900"><tr><th>Country</th>{#each platformsPresent as p}<th class="text-right">{PLATFORM_LABEL[p]}</th>{/each}<th class="text-right">Total</th></tr></thead>
         <tbody>{#each countryTable as c}<tr><td><span class="font-medium">{countryName(c.country)}</span> <span class="font-mono text-xs text-zinc-400">{c.country}</span></td>{#each platformsPresent as p}<td class="text-right tabular-nums">{fmtNum(c[p] || 0)}</td>{/each}<td class="text-right font-medium tabular-nums">{fmtNum(c.total)}</td></tr>{:else}<tr><td colspan="9" class="py-6 text-center text-zinc-400">No per-country data</td></tr>{/each}</tbody></table></div>
     </div>
+    {/if}
   {:else if tab === 'crashes'}
     <div class="space-y-4">
       <div class="card"><h2 class="mb-2 font-medium">Crashes {#if platformsPresent.includes('android')}<span class="text-xs font-normal text-zinc-400">(Android crashes exclude ANRs)</span>{/if}</h2>{#if series.crashes}<ChartView type={mode === 'stacked' ? 'bar' : 'line'} stacked={mode === 'stacked'} labels={series.crashes.buckets} series={chartSeries(series.crashes)} />{/if}</div>

@@ -145,6 +145,29 @@ func TestMetricsAndQueries(t *testing.T) {
 	if len(countries) != 3 || countries[0].Country != "PL" || sum != 40 {
 		t.Errorf("countries: %+v %d", countries, sum)
 	}
+	// A country row with only updates must not be listed under downloads
+	// (the Countries tab showed GB/HK/US with 0 downloads).
+	if err := d.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := d.UpsertMetricDays(ctx, tx, []models.MetricDay{{AppID: ios.ID, Day: "2026-09-02", Country: "GB", Updates: 3}}, MetricCols{Downloads: true})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	countries, _, _ = d.TopCountries(ctx, Scope{}, "2026-09-01", "2026-09-02", "downloads", 10)
+	cp, _ := d.CountryRows(ctx, Scope{}, "2026-09-01", "2026-09-02", "downloads")
+	for _, c := range countries {
+		if c.Country == "GB" {
+			t.Errorf("top countries lists a 0-download country: %+v", countries)
+		}
+	}
+	for _, c := range cp {
+		if c.Country == "GB" || c.Value == 0 {
+			t.Errorf("country rows list a 0-download row: %+v", cp)
+		}
+	}
+	if up, _, _ := d.TopCountries(ctx, Scope{}, "2026-09-01", "2026-09-02", "updates", 10); len(up) != 1 || up[0].Country != "GB" {
+		t.Errorf("updates by country: %+v", up)
+	}
 	// platform filter
 	tot, _ = d.SumTotals(ctx, Scope{Platforms: []models.Platform{models.PlatformAndroid}}, "2026-09-01", "2026-09-02")
 	if tot.Downloads != 30 {
