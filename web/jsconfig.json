@@ -9,6 +9,17 @@
     "strict": false,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.js", "src/**/*.svelte"],
-  "exclude": ["node_modules", "dist"]
+  "contentMappers": [
+    {
+      "package": "@sveltejs/ts-content-mapper"
+    }
+  ],
+  "include": [
+    "src/**/*.js",
+    "src/**/*.svelte"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }

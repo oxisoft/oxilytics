@@ -1,6 +1,5 @@
 // Global data filter: product, platforms, date range. Mirrored into the hash query.
-import { querystring, location } from 'svelte-spa-router';
-import { get } from 'svelte/store';
+import { router } from 'svelte-spa-router';
 
 const PRESETS = { '7d': 7, '30d': 30, '90d': 90, '12m': 365 };
 
@@ -65,7 +64,7 @@ class Filter {
     if (this.platform) q.set('platform', this.platform);
     q.set('range', this.preset);
     if (this.preset === 'custom') { q.set('from', this.from); q.set('to', this.to); }
-    const loc = get(location);
+    const loc = router.location;
     history.replaceState(null, '', '#' + loc + '?' + q.toString());
   }
 
@@ -76,7 +75,7 @@ class Filter {
   // assigning when a key is present meant a filter stayed applied after
   // navigating to a URL that does not carry it.
   load() {
-    const q = new URLSearchParams(get(querystring) || '');
+    const q = new URLSearchParams(router.querystring || '');
     this.product = q.get('product') || '';
     // Older links carried a comma-separated platform list. Keep them working by
     // taking the first entry rather than dropping the filter silently.

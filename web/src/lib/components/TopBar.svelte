@@ -1,5 +1,5 @@
 <script>
-  import { link, location, push } from 'svelte-spa-router';
+  import { link, router, push } from 'svelte-spa-router';
   import { api } from '../api.js';
   import { session } from '../session.svelte.js';
   import { theme } from '../theme.js';
@@ -18,7 +18,7 @@
   ]);
 
   function active(p) {
-    const l = $location;
+    const l = router.location;
     return p === '/' ? l === '/' : l.startsWith(p);
   }
 

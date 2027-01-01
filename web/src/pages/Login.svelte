@@ -1,5 +1,5 @@
 <script>
-  import { push, querystring } from 'svelte-spa-router';
+  import { push, router } from 'svelte-spa-router';
   import { api, ApiError } from '../lib/api.js';
   import { session } from '../lib/session.svelte.js';
   import Icon from '../lib/components/Icon.svelte';
@@ -10,7 +10,7 @@
   let busy = $state(false);
 
   function next() {
-    const q = new URLSearchParams($querystring || '');
+    const q = new URLSearchParams(router.querystring || '');
     return q.get('next') || '/';
   }
 

@@ -1,5 +1,5 @@
 <script>
-  import Router, { push, location } from 'svelte-spa-router';
+  import Router, { push, router } from 'svelte-spa-router';
   import { onMount } from 'svelte';
   import { api } from './lib/api.js';
   import { session } from './lib/session.svelte.js';
@@ -74,7 +74,7 @@
   // route guards
   $effect(() => {
     if (!session.loaded) return;
-    const path = $location;
+    const path = router.location;
     const isPublic = publicPaths.includes(path);
     if (!session.authenticated && !isPublic) {
       push('/login?next=' + encodeURIComponent(path));
@@ -89,7 +89,7 @@
     }
   });
 
-  const showChrome = $derived(session.authenticated && !publicPaths.includes($location));
+  const showChrome = $derived(session.authenticated && !publicPaths.includes(router.location));
 </script>
 
 <div class="flex min-h-full flex-col">

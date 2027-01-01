@@ -4,7 +4,7 @@
 # so multi-arch builds never need QEMU emulation for node/go.
 
 # 1. frontend
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -12,7 +12,7 @@ COPY web/ ./
 RUN npm run build
 
 # 2. backend
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_TIME=unknown

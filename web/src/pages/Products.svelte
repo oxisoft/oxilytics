@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { link, querystring, replace } from 'svelte-spa-router';
+  import { link, router, replace } from 'svelte-spa-router';
   import { api, ApiError, qs } from '../lib/api.js';
   import { filter } from '../lib/filter.svelte.js';
   import { session } from '../lib/session.svelte.js';
@@ -31,7 +31,7 @@
   // The tab lives in the URL so a reload, a bookmark or a link from elsewhere
   // (Settings used to own the ignored list) all land on the right one.
   const tab = $derived.by(() => {
-    const t = new URLSearchParams($querystring || '').get('tab');
+    const t = new URLSearchParams(router.querystring || '').get('tab');
     return TABS.includes(t) ? t : 'products';
   });
   function setTab(t) { replace('/products' + (t === 'products' ? '' : '?tab=' + t)); }
